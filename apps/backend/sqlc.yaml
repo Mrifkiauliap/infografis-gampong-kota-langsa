@@ -1,0 +1,14 @@
+version: "2"
+sql:
+  - engine: "mysql"
+    queries: "queries"
+    schema:
+      - "migrations/0001_init.up.sql"
+      - "migrations/0003_token_revocation.up.sql"
+      - "migrations/0004_domain_extensions.up.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/database/sqlc"
+        emit_json_tags: true
+        emit_empty_slices: true

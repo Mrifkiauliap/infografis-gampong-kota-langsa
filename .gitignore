@@ -1,0 +1,13 @@
+# Environment & secret files
+.env
+.env.*
+!.env.example
+docker/.env
+
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db

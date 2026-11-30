@@ -1,0 +1,18 @@
+# Binaries & build artifacts
+/bin/
+/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Environment & local secrets
+.env
+.env.local
+
+# Private runtime uploads
+/storage/uploads/*
+!/storage/uploads/.gitkeep

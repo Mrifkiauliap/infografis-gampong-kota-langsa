@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Informasi Geospasial & Infografis Gampong Pesisir Kota Langsa - PKM</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- React & ReactDOM (Production) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel untuk JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      width: 100vw;
+      background-color: #0f172a;
+    }
+    
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(241, 245, 249, 0.6); }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Map overrides */
+    .leaflet-container {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      font-family: inherit;
+      z-index: 1 !important;
+    }
+    .map-wrapper-isolate {
+      position: relative !important;
+      z-index: 0 !important;
+      isolation: isolate !important;
+    }
+    .leaflet-control-attribution {
+      display: none !important;
+    }
+
+    /* 3D Infographic Map System (100% Anti-Blackout & Multi-Layer Elevation) */
+    .map-3d-viewport {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      background: #0f172a;
+    }
+
+    .map-3d-canvas {
+      width: 100%;
+      height: 100%;
+      transition: filter 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Peningkatan Ketajaman & Kontras Citra Satelit Google saat Mode 3D Infografis */
+    .map-3d-canvas.is-3d {
+      filter: contrast(1.08) brightness(1.03) saturate(1.15);
+    }
+
+    /* 3D Pin Elevated Animations */
+    @keyframes pin-float {
+      0%, 100% {
+        transform: translateY(0);
+      }
+      50% {
+        transform: translateY(-5px);
+      }
+    }
+
+    .marker-3d-elevated {
+      animation: pin-float 2.8s ease-in-out infinite;
+    }
+
+    .marker-ground-shadow {
+      filter: blur(1.5px);
+    }
+
+    /* Atmospheric Horizon Gradient when in 3D Mode */
+    .map-3d-atmosphere {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 15%;
+      background: linear-gradient(180deg, 
+        rgba(15, 23, 42, 0.4) 0%, 
+        transparent 100%);
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.5s ease;
+    }
+
+    .map-3d-vignette {
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 80px 20px rgba(15, 23, 42, 0.35);
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.5s ease;
+    }
+
+    /* Frame Border Glow */
+    .map-frame-border {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 11;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    /* Marker Radar Pulse Animation */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      50% { transform: scale(1.4); opacity: 0.25; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    .marker-pulse {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    /* Modal Animation */
+    @keyframes modalFadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .modal-enter {
+      animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="select-none">
+  <div id="root" class="h-screen w-screen overflow-hidden"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ==========================================
+    // 1. DATA AWAL RESMI (TERVERIFIKASI BIG KOTA LANGSA)
+    // ==========================================
+    const DEFAULT_VILLAGES = [
+  {
+    id: 'sidodadi',
+    nama: 'Gampong Sidodadi',
+    kecamatan: 'Kecamatan Langsa Lama',
+    kota: 'Kota Langsa, Aceh',
+    status: 'Desa Pesisir & Konservasi',
+    tipe: 'Pesisir & Dataran Rendah',
+    deskripsi: 'Desa pesisir di Kecamatan Langsa Lama dengan ekosistem mangrove dan jaringan kanal air alami. Memiliki potensi besar dalam konservasi ekologi pesisir, sentra perikanan budidaya tambak, serta mitigasi terpadu ancaman bencana abrasi dan rob pasang air laut.',
+    koordinat: [4.461654, 97.967966], // Terverifikasi Kantor Geuchik Sidodadi (BIG)
+    zoom: 16,
+    galeri: [
+      {
+        url: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=600&q=80',
+        caption: 'Kawasan Hutan Mangrove dan Saluran Payau Sidodadi'
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
+        caption: 'Sempadan Pantai Rawan Abrasi Selat Malaka'
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1518457607834-6e8d80c183c5?auto=format&fit=crop&w=600&q=80',
+        caption: 'Dermaga Tambat Perahu Tradisional Nelayan'
+      }
+    ],
+    batasWilayah: [
+      [4.4655, 97.9650],
+      [4.4660, 97.9685],
+      [4.4645, 97.9710],
+      [4.4600, 97.9715],
+      [4.4580, 97.9670],
+      [4.4595, 97.9640],
+      [4.4625, 97.9635],
+      [4.4655, 97.9650]
+    ],
+    sdgs: [
+      { id: 'sdg-1', kode: 'SDG 1', judul: 'Desa Tanpa Kemiskinan', nilai: 66, warna: '#e5243b', deskripsi: '66% target jaminan perlindungan sosial keluarga nelayan dan buruh tambak terealisasi.' },
+      { id: 'sdg-2', kode: 'SDG 2', judul: 'Desa Tanpa Kelaparan', nilai: 72, warna: '#dda63a', deskripsi: 'Ketahanan pangan keluarga terjamin dari hasil budidaya tambak bandeng dan laut.' },
+      { id: 'sdg-3', kode: 'SDG 3', judul: 'Desa Sehat & Sejahtera', nilai: 68, warna: '#4c9f38', deskripsi: 'Pelayanan aktif Poskesdes Sidodadi dan sanitasi lingkungan relatif baik.' },
+      { id: 'sdg-6', kode: 'SDG 6', judul: 'Air Bersih & Sanitasi Layak', nilai: 75, warna: '#26bde2', deskripsi: 'Jaringan air bersih dan sumur bor air tawar terlindungi dari intrusi air asin.' },
+      { id: 'sdg-7', kode: 'SDG 7', judul: 'Energi Bersih & Terbarukan', nilai: 51, warna: '#fcc30b', deskripsi: 'Uji coba inovasi briket biomassa ranting mangrove dan lampu surya gampong.' },
+      { id: 'sdg-14', kode: 'SDG 14', judul: 'Ekosistem Lautan Desa', nilai: 78, warna: '#0a97d9', deskripsi: 'Perlindungan sabuk hijau mangrove dan pencegahan kerusakan sempadan pantai.' }
+    ],
+    statistik: {
+      luasWilayah: 12.45,
+      jumlahPenduduk: 3246,
+      kepalaKeluarga: 812,
+      garisPantai: 4.7,
+      ekosistemMangrove: 186
+    },
+    indikatorKunci: [
+      { id: 'ik-1', nama: 'Tutupan Mangrove', nilai: 72, warna: '#0284c7' },
+      { id: 'ik-2', nama: 'Rasio Abrasi Tinggi', nilai: 38, warna: '#2563eb' },
+      { id: 'ik-3', nama: 'Risiko Banjir Sedang', nilai: 55, warna: '#16a34a' },
+      { id: 'ik-4', nama: 'Kualitas Air Baik', nilai: 68, warna: '#059669' },
+      { id: 'ik-5', nama: 'Infrastruktur Prioritas', nilai: 60, warna: '#dc2626' }
+    ],
+    zonaRisiko: [
+      {
+        nama: 'Batas Wilayah Administrasi Gampong Sidodadi (BIG)',
+        kategori: 'batas-desa',
+        warna: '#38bdf8',
+        deskripsi: 'Garis batas resmi pemukiman dan wilayah administratif Gampong Sidodadi.',
+        koordinat: [
+          [4.4655, 97.9650],
+          [4.4660, 97.9685],
+          [4.4645, 97.9710],
+          [4.4600, 97.9715],
+          [4.4580, 97.9670],
+          [4.4595, 97.9640],
+          [4.4625, 97.9635],
+          [4.4655, 97.9650]
+        ]
+      },
+      {
+        nama: 'Zona Ancaman Abrasi Pantai Sidodadi',
+        kategori: 'abrasi',
+        warna: '#ef4444',
+        deskripsi: 'Zona sempadan pantai rawan tergerus gelombang pasang Selat Malaka.',
+        koordinat: [
+          [4.4640, 97.9645],
+          [4.4665, 97.9660],
+          [4.4645, 97.9675],
+          [4.4620, 97.9650]
+        ]
+      },
+      {
+        nama: 'Sabuk Hijau Hutan Mangrove Sidodadi',
+        kategori: 'mangrove',
+        warna: '#22c55e',
+        deskripsi: 'Hutan mangrove primer jenis Rhizophora pelindung alami dari abrasi ombak.',
+        koordinat: [
+          [4.4590, 97.9655],
+          [4.4615, 97.9675],
+          [4.4595, 97.9695],
+          [4.4575, 97.9665]
+        ]
+      }
+    ],
+    titikPeta: [
+      {
+        id: 'p-sido-gov',
+        judul: 'Kantor Geuchik Gampong Sidodadi (Pusat Pemerintahan)',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.461654, 97.967966],
+        status: 'Pusat Pelayanan Warga',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: 'Mei 2026',
+        parameter: [
+          { label: 'Status Fasilitas', nilai: 'Kantor Kepala Desa Aktif' },
+          { label: 'Layanan Terpadu', nilai: 'Administrasi & Keamanan' },
+          { label: 'Akses Jalan', nilai: 'Jalan Beton Gampong' },
+          { label: 'Sumber Data', nilai: 'Shapefile BIG Kota Langsa' }
+        ],
+        deskripsi: 'Pusat pemerintahan Gampong Sidodadi sesuai titik koordinat resmi Badan Informasi Geospasial (BIG). Menjadi pusat koordinasi aparatur gampong, tuha peut, dan pelayanan kependudukan.',
+        rekomendasi: 'Ditetapkan sebagai titik posko utama mitigasi bencana dan pusat komando informasi infografis gampong.'
+      },
+      {
+        id: 'p-sido-1',
+        judul: 'Titik Pantau Kualitas Air Muara Sidodadi',
+        kategori: 'kualitas-air',
+        iconType: 'air',
+        koordinat: [4.4635, 97.9665],
+        status: 'Kualitas Air Baik',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '18 Mei 2026',
+        parameter: [
+          { label: 'pH Air', nilai: '7.4 (Netral)' },
+          { label: 'Kekeruhan (Turbidity)', nilai: '14.2 NTU' },
+          { label: 'Salinitas', nilai: '18.5 ppt' },
+          { label: 'DO (Oksigen Terlarut)', nilai: '6.2 mg/L' }
+        ],
+        deskripsi: 'Lokasi pemantauan muara saluran air payau Sidodadi yang terhubung ke kawasan tambak dan pesisir. Parameter memenuhi standar biota perikanan.',
+        rekomendasi: 'Pertahankan zona sabuk hijau dan lakukan pembersihan rutin sedimen saluran setiap triwulan.'
+      },
+      {
+        id: 'p-sido-2',
+        judul: 'Titik Rawan Abrasi Pantai Sidodadi',
+        kategori: 'risiko-abrasi',
+        iconType: 'abrasi',
+        koordinat: [4.4645, 97.9655],
+        status: 'Risiko Tinggi',
+        level: 'bahaya',
+        foto: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '14 Mei 2026',
+        parameter: [
+          { label: 'Mundur Garis Pantai', nilai: '1.2 m/tahun' },
+          { label: 'Tinggi Pasang Maks', nilai: '2.1 meter' },
+          { label: 'Panjang Erosi', nilai: '180 meter' },
+          { label: 'KK Terdampak', nilai: '48 KK' }
+        ],
+        deskripsi: 'Sempadan pantai yang mengalami pengikisan akibat hantaman ombak pasang purnama Selat Malaka, mengancam tanggul tambak warga.',
+        rekomendasi: 'Pemasangan bronjong batu gajah penahan ombak dan penguatan vegetasi mangrove Avicennia marina.'
+      },
+      {
+        id: 'p-sido-bio',
+        judul: 'Prototipe Inovasi Energi Biomassa Mangrove PKM',
+        kategori: 'teknologi-inovasi',
+        iconType: 'biomassa',
+        koordinat: [4.4628, 97.9692],
+        status: 'Uji Coba Lapangan',
+        level: 'inovasi',
+        foto: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '20 Mei 2026',
+        parameter: [
+          { label: 'Kapasitas Reaktor', nilai: '50 kg serasah/hari' },
+          { label: 'Hasil Produk', nilai: 'Briket Ramah Lingkungan' },
+          { label: 'Reduksi Emisi', nilai: '70% Rendah Asap' },
+          { label: 'Penerima Manfaat', nilai: 'Kelompok Pengasapan Ikan' }
+        ],
+        deskripsi: 'Instalasi reaktor pengolah serasah mangrove dan limbah tempurung kelapa menjadi briket bahan bakar alternatif nelayan.',
+        rekomendasi: 'Pelatihan teknis lanjutan pembuatan briketizer bagi pemuda gampong.'
+      }
+    ]
+  },
+  {
+    id: 'sidorejo',
+    nama: 'Gampong Sidorejo',
+    kecamatan: 'Kecamatan Langsa Lama',
+    kota: 'Kota Langsa, Aceh',
+    status: 'Desa Agropesisir & Tambak Produktif',
+    tipe: 'Dataran Aluvial & Tambak',
+    deskripsi: 'Gampong tetangga Sidodadi dengan kegiatan ekonomi dominan berupa budidaya tambak perikanan air payau (udang vaname & bandeng), pertanian lahan basah, dan permukiman warga yang tertata rapi.',
+    koordinat: [4.463718, 97.969976], // Terverifikasi Kantor Geuchik Sidorejo (BIG)
+    zoom: 16,
+    galeri: [
+      {
+        url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80',
+        caption: 'Hamparan Tambak Budidaya Bandeng Sidorejo'
+      }
+    ],
+    batasWilayah: [
+      [4.4675, 97.9685],
+      [4.4680, 97.9730],
+      [4.4655, 97.9745],
+      [4.4610, 97.9735],
+      [4.4605, 97.9705],
+      [4.4640, 97.9680],
+      [4.4675, 97.9685]
+    ],
+    sdgs: [
+      { id: 'sdg-1', kode: 'SDG 1', judul: 'Desa Tanpa Kemiskinan', nilai: 70, warna: '#e5243b', deskripsi: 'Perekonomian tambak menopang pendapatan warga secara stabil.' },
+      { id: 'sdg-2', kode: 'SDG 2', judul: 'Desa Tanpa Kelaparan', nilai: 76, warna: '#dda63a', deskripsi: 'Produksi perikanan budidaya dan hasil panen melimpah.' },
+      { id: 'sdg-3', kode: 'SDG 3', judul: 'Desa Sehat & Sejahtera', nilai: 72, warna: '#4c9f38', deskripsi: 'Pelayanan Poskesdes Sidorejo mudah dijangkau warga.' },
+      { id: 'sdg-6', kode: 'SDG 6', judul: 'Air Bersih & Sanitasi', nilai: 71, warna: '#26bde2', deskripsi: 'Sistem perpipaan dan drainase menjangkau lorong utama.' },
+      { id: 'sdg-7', kode: 'SDG 7', judul: 'Energi Bersih Terbarukan', nilai: 48, warna: '#fcc30b', deskripsi: 'Pemanfaatan panel surya mandiri pada pondok-pondok tambak.' },
+      { id: 'sdg-14', kode: 'SDG 14', judul: 'Ekosistem Lautan Desa', nilai: 65, warna: '#0a97d9', deskripsi: 'Rehabilitasi saluran tambak ramah lingkungan.' }
+    ],
+    statistik: {
+      luasWilayah: 10.80,
+      jumlahPenduduk: 4120,
+      kepalaKeluarga: 1045,
+      garisPantai: 2.1,
+      ekosistemMangrove: 94
+    },
+    indikatorKunci: [
+      { id: 'ik-1', nama: 'Tutupan Mangrove', nilai: 58, warna: '#0284c7' },
+      { id: 'ik-2', nama: 'Rasio Abrasi Rendah', nilai: 24, warna: '#2563eb' },
+      { id: 'ik-3', nama: 'Risiko Banjir Sedang', nilai: 62, warna: '#16a34a' },
+      { id: 'ik-4', nama: 'Kualitas Air Tambak', nilai: 72, warna: '#059669' },
+      { id: 'ik-5', nama: 'Infrastruktur Prioritas', nilai: 68, warna: '#dc2626' }
+    ],
+    zonaRisiko: [
+      {
+        nama: 'Batas Wilayah Administrasi Gampong Sidorejo (BIG)',
+        kategori: 'batas-desa',
+        warna: '#38bdf8',
+        deskripsi: 'Garis batas resmi pemukiman dan wilayah administratif Gampong Sidorejo.',
+        koordinat: [
+          [4.4675, 97.9685],
+          [4.4680, 97.9730],
+          [4.4655, 97.9745],
+          [4.4610, 97.9735],
+          [4.4605, 97.9705],
+          [4.4640, 97.9680],
+          [4.4675, 97.9685]
+        ]
+      }
+    ],
+    titikPeta: [
+      {
+        id: 'p-sidorejo-gov',
+        judul: 'Kantor Geuchik Gampong Sidorejo (Pusat Pemerintahan)',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.463718, 97.969976],
+        status: 'Pusat Pemerintahan Desa',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: 'Mei 2026',
+        parameter: [
+          { label: 'Status Fasilitas', nilai: 'Kantor Kepala Desa Aktif' },
+          { label: 'Fasilitas Terdekat', nilai: 'SD Negeri Sidorejo & Poskesdes' },
+          { label: 'Sumber Data', nilai: 'Shapefile BIG Kota Langsa' }
+        ],
+        deskripsi: 'Kantor Geuchik Gampong Sidorejo sesuai koordinat resmi BIG. Menjadi pusat administrasi dan pelayanan sosial bagi 1.045 Kepala Keluarga.',
+        rekomendasi: 'Pengembangan sistem informasi gampong digital terpadu.'
+      },
+      {
+        id: 'p-sidorejo-1',
+        judul: 'Pintu Air & Tanggul Pengendali Pasang Sidorejo',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.4650, 97.9715],
+        status: 'Berfungsi Baik',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '14 Mei 2026',
+        parameter: [
+          { label: 'Debit Pengendali', nilai: '4.5 m³/detik' },
+          { label: 'Luas Lahan Dilindungi', nilai: '65 Hektar' }
+        ],
+        deskripsi: 'Pintu air mekanis pengendali debit pasang surut air laut ke area tambak dan saluran pemukiman.',
+        rekomendasi: 'Pembersihan endapan lumpur secara berkala pada muka katup pintu air.'
+      }
+    ]
+  },
+  {
+    id: 'pondok-pabrik',
+    nama: 'Gampong Pondok Pabrik',
+    kecamatan: 'Kecamatan Langsa Lama',
+    kota: 'Kota Langsa, Aceh',
+    status: 'Desa Agroindustri & Pemukiman Bersejarah',
+    tipe: 'Bantaran Sungai Krueng Langsa',
+    deskripsi: 'Gampong bersejarah di lintasan aliran Sungai Krueng Langsa. Memiliki sentra permukiman padat dan industri rakyat dengan kerentanan terhadap luapan debit air sungai saat musim penghujan.',
+    koordinat: [4.464849, 97.963491], // Terverifikasi Kantor Geuchik Pondok Pabrik (BIG)
+    zoom: 16,
+    galeri: [],
+    batasWilayah: [
+      [4.4685, 97.9605],
+      [4.4680, 97.9655],
+      [4.4635, 97.9660],
+      [4.4615, 97.9625],
+      [4.4625, 97.9595],
+      [4.4660, 97.9590],
+      [4.4685, 97.9605]
+    ],
+    sdgs: [
+      { id: 'sdg-1', kode: 'SDG 1', judul: 'Desa Tanpa Kemiskinan', nilai: 64, warna: '#e5243b', deskripsi: 'Pemberdayaan buruh harian dan pengrajin lokal.' },
+      { id: 'sdg-2', kode: 'SDG 2', judul: 'Desa Tanpa Kelaparan', nilai: 70, warna: '#dda63a', deskripsi: 'Akses pasar pangan terjangkau.' },
+      { id: 'sdg-3', kode: 'SDG 3', judul: 'Desa Sehat & Sejahtera', nilai: 69, warna: '#4c9f38', deskripsi: 'Posyandu balita dan lansia aktif.' },
+      { id: 'sdg-6', kode: 'SDG 6', judul: 'Air Bersih & Sanitasi', nilai: 78, warna: '#26bde2', deskripsi: 'Layanan PDAM mencakup sebagian besar dusun.' },
+      { id: 'sdg-7', kode: 'SDG 7', judul: 'Energi Bersih Terbarukan', nilai: 55, warna: '#fcc30b', deskripsi: 'Pemanfaatan limbah perkebunan untuk bahan bakar.' },
+      { id: 'sdg-14', kode: 'SDG 14', judul: 'Ekosistem Sempadan Sungai', nilai: 50, warna: '#0a97d9', deskripsi: 'Konservasi bantaran Krueng Langsa.' }
+    ],
+    statistik: {
+      luasWilayah: 8.92,
+      jumlahPenduduk: 2980,
+      kepalaKeluarga: 760,
+      garisPantai: 0.0,
+      ekosistemMangrove: 28
+    },
+    indikatorKunci: [
+      { id: 'ik-1', nama: 'Tutupan Bantaran Sungai', nilai: 45, warna: '#0284c7' },
+      { id: 'ik-2', nama: 'Rasio Erosi Tebing', nilai: 15, warna: '#2563eb' },
+      { id: 'ik-3', nama: 'Risiko Luapan Sungai', nilai: 70, warna: '#16a34a' },
+      { id: 'ik-4', nama: 'Kualitas Air Sungai', nilai: 62, warna: '#059669' },
+      { id: 'ik-5', nama: 'Infrastruktur Prioritas', nilai: 74, warna: '#dc2626' }
+    ],
+    zonaRisiko: [
+      {
+        nama: 'Batas Wilayah Administrasi Gampong Pondok Pabrik (BIG)',
+        kategori: 'batas-desa',
+        warna: '#38bdf8',
+        deskripsi: 'Garis batas resmi pemukiman dan wilayah administratif Gampong Pondok Pabrik.',
+        koordinat: [
+          [4.4685, 97.9605],
+          [4.4680, 97.9655],
+          [4.4635, 97.9660],
+          [4.4615, 97.9625],
+          [4.4625, 97.9595],
+          [4.4660, 97.9590],
+          [4.4685, 97.9605]
+        ]
+      }
+    ],
+    titikPeta: [
+      {
+        id: 'p-pabrik-gov',
+        judul: 'Kantor Geuchik Gampong Pondok Pabrik (Pusat Pemerintahan)',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.464849, 97.963491],
+        status: 'Pusat Pemerintahan Desa',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: 'Mei 2026',
+        parameter: [
+          { label: 'Status Fasilitas', nilai: 'Kantor Kepala Desa Aktif' },
+          { label: 'Lokasi Strategis', nilai: 'Lintasan Aliran Krueng Langsa' },
+          { label: 'Sumber Data', nilai: 'Shapefile BIG Kota Langsa' }
+        ],
+        deskripsi: 'Pusat pemerintahan Gampong Pondok Pabrik sesuai koordinat resmi BIG.',
+        rekomendasi: 'Penyediaan posko tanggap bencana banjir luapan Krueng Langsa.'
+      },
+      {
+        id: 'p-pabrik-1',
+        judul: 'Pos Pantau Tinggi Muka Air Krueng Langsa',
+        kategori: 'kualitas-air',
+        iconType: 'air',
+        koordinat: [4.4638, 97.9625],
+        status: 'Normal Terkendali',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '19 Mei 2026',
+        parameter: [
+          { label: 'Tinggi Air', nilai: '1.4 Meter' },
+          { label: 'Kecepatan Aliran', nilai: '0.8 m/detik' }
+        ],
+        deskripsi: 'Titik pemantauan debit air Krueng Langsa untuk deteksi dini banjir.',
+        rekomendasi: 'Pembersihan sangkutan kayu di bawah jembatan sungai.'
+      }
+    ]
+  },
+  {
+    id: 'pondok-keumuning',
+    nama: 'Gampong Pondok Keumuning',
+    kecamatan: 'Kecamatan Langsa Lama',
+    kota: 'Kota Langsa, Aceh',
+    status: 'Desa Agrowisata & Konservasi Lingkungan',
+    tipe: 'Dataran Bergelombang & Perkebunan',
+    deskripsi: 'Gampong di sisi barat Langsa Lama dengan bentang alam asri, kebun buah masyarakat, serta fasilitas Tempat Pemrosesan Akhir (TPA) terpadu Kota Langsa dengan inovasi daur ulang dan kompos ramah lingkungan.',
+    koordinat: [4.464205, 97.943323], // Terverifikasi Kantor Geuchik Pondok Kemuning (BIG)
+    zoom: 16,
+    galeri: [],
+    batasWilayah: [
+      [4.4690, 97.9380],
+      [4.4695, 97.9470],
+      [4.4650, 97.9485],
+      [4.4590, 97.9465],
+      [4.4585, 97.9395],
+      [4.4630, 97.9370],
+      [4.4690, 97.9380]
+    ],
+    sdgs: [
+      { id: 'sdg-1', kode: 'SDG 1', judul: 'Desa Tanpa Kemiskinan', nilai: 67, warna: '#e5243b', deskripsi: 'Pemberdayaan kelompok tani kebun dan unit bank sampah.' },
+      { id: 'sdg-2', kode: 'SDG 2', judul: 'Desa Tanpa Kelaparan', nilai: 75, warna: '#dda63a', deskripsi: 'Hasil perkebunan buah dan sayur lokal melimpah.' },
+      { id: 'sdg-3', kode: 'SDG 3', judul: 'Desa Sehat & Sejahtera', nilai: 71, warna: '#4c9f38', deskripsi: 'Kondisi lingkungan hijau dan asri.' },
+      { id: 'sdg-6', kode: 'SDG 6', judul: 'Air Bersih & Sanitasi', nilai: 74, warna: '#26bde2', deskripsi: 'Sumber mata air alami perbukitan terlindungi.' },
+      { id: 'sdg-7', kode: 'SDG 7', judul: 'Energi Bersih Terbarukan', nilai: 65, warna: '#fcc30b', deskripsi: 'Pengolahan biogas sampah organik.' },
+      { id: 'sdg-14', kode: 'SDG 14', judul: 'Ekosistem Daerah Tangkapan Air', nilai: 45, warna: '#0a97d9', deskripsi: 'Konservasi mata air alami.' }
+    ],
+    statistik: {
+      luasWilayah: 14.10,
+      jumlahPenduduk: 2450,
+      kepalaKeluarga: 630,
+      garisPantai: 0.0,
+      ekosistemMangrove: 12
+    },
+    indikatorKunci: [
+      { id: 'ik-1', nama: 'Tutupan Vegetasi Hijau', nilai: 82, warna: '#0284c7' },
+      { id: 'ik-2', nama: 'Rasio Erosi Rendah', nilai: 5, warna: '#2563eb' },
+      { id: 'ik-3', nama: 'Risiko Banjir Rendah', nilai: 35, warna: '#16a34a' },
+      { id: 'ik-4', nama: 'Kualitas Air Alami', nilai: 85, warna: '#059669' },
+      { id: 'ik-5', nama: 'Infrastruktur Pengelolaan', nilai: 64, warna: '#dc2626' }
+    ],
+    zonaRisiko: [
+      {
+        nama: 'Batas Wilayah Administrasi Gampong Pondok Keumuning (BIG)',
+        kategori: 'batas-desa',
+        warna: '#38bdf8',
+        deskripsi: 'Garis batas resmi pemukiman dan wilayah administratif Gampong Pondok Keumuning.',
+        koordinat: [
+          [4.4690, 97.9380],
+          [4.4695, 97.9470],
+          [4.4650, 97.9485],
+          [4.4590, 97.9465],
+          [4.4585, 97.9395],
+          [4.4630, 97.9370],
+          [4.4690, 97.9380]
+        ]
+      }
+    ],
+    titikPeta: [
+      {
+        id: 'p-keum-gov',
+        judul: 'Kantor Geuchik Gampong Pondok Keumuning (Pusat Pemerintahan)',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.464205, 97.943323],
+        status: 'Pusat Pemerintahan Desa',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: 'Mei 2026',
+        parameter: [
+          { label: 'Status Fasilitas', nilai: 'Kantor Kepala Desa Aktif' },
+          { label: 'Fasilitas Terdekat', nilai: 'Polindes & Kolam Renang' },
+          { label: 'Sumber Data', nilai: 'Shapefile BIG Kota Langsa' }
+        ],
+        deskripsi: 'Kantor Geuchik Gampong Pondok Kemuning sesuai titik resmi BIG.',
+        rekomendasi: 'Pengembangan kawasan agrowisata berbasis perkebunan gampong.'
+      },
+      {
+        id: 'p-keum-tpa',
+        judul: 'Pusat Pengolahan Kompos & TPA Terpadu Kota Langsa',
+        kategori: 'teknologi-inovasi',
+        iconType: 'biomassa',
+        koordinat: [4.4550, 97.9380],
+        status: 'Operasional Aktif',
+        level: 'inovasi',
+        foto: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '15 Mei 2026',
+        parameter: [
+          { label: 'Kapasitas Kompos', nilai: '2 Ton / Minggu' },
+          { label: 'Pemanfaatan', nilai: 'Pupuk Tanaman Hortikultura' }
+        ],
+        deskripsi: 'Unit daur ulang dan komposting sampah organik menjadi pupuk ramah lingkungan.',
+        rekomendasi: 'Perluasan distribusi kompos kepada kelompok tani pesisir.'
+      }
+    ]
+  },
+  {
+    id: 'sungai-pauh',
+    nama: 'Gampong Sungai Pauh (Induk)',
+    kecamatan: 'Kecamatan Langsa Barat',
+    kota: 'Kota Langsa, Aceh',
+    status: 'Desa Bahari & Pesisir Strategis',
+    tipe: 'Pesisir Muara Pasang Surut',
+    deskripsi: 'Kawasan pesisir vital di Kecamatan Langsa Barat yang menghubungkan alur muara ke Pelabuhan Kuala Langsa. Memiliki sentra Tempat Pendaratan Ikan (TPI), armada kapal nelayan tangkap terbesar, dan ekosistem sabuk mangrove terluas di Kota Langsa.',
+    koordinat: [4.478033, 97.979597], // Terverifikasi Kantor Geuchik Sungai Pauh (BIG)
+    zoom: 16,
+    galeri: [
+      {
+        url: 'https://images.unsplash.com/photo-1518457607834-6e8d80c183c5?auto=format&fit=crop&w=600&q=80',
+        caption: 'Aktivitas Perahu Nelayan di Muara Sungai Pauh'
+      }
+    ],
+    batasWilayah: [
+      [4.4850, 97.9740],
+      [4.4865, 97.9835],
+      [4.4820, 97.9860],
+      [4.4750, 97.9840],
+      [4.4735, 97.9780],
+      [4.4760, 97.9730],
+      [4.4810, 97.9725],
+      [4.4850, 97.9740]
+    ],
+    sdgs: [
+      { id: 'sdg-1', kode: 'SDG 1', judul: 'Desa Tanpa Kemiskinan', nilai: 63, warna: '#e5243b', deskripsi: 'Pemberdayaan koperasi nelayan tangkap dan istri nelayan.' },
+      { id: 'sdg-2', kode: 'SDG 2', judul: 'Desa Tanpa Kelaparan', nilai: 77, warna: '#dda63a', deskripsi: 'Pasokan ikan laut segar melimpah setiap hari.' },
+      { id: 'sdg-3', kode: 'SDG 3', judul: 'Desa Sehat & Sejahtera', nilai: 66, warna: '#4c9f38', deskripsi: 'Peningkatan fasilitas sanitasi dan MCK pesisir.' },
+      { id: 'sdg-6', kode: 'SDG 6', judul: 'Air Bersih & Sanitasi', nilai: 65, warna: '#26bde2', deskripsi: 'Penampungan air hujan untuk antisipasi intrusi air asin.' },
+      { id: 'sdg-7', kode: 'SDG 7', judul: 'Energi Bersih Terbarukan', nilai: 58, warna: '#fcc30b', deskripsi: 'Panel surya penerangan dermaga dan kapal nelayan malam.' },
+      { id: 'sdg-14', kode: 'SDG 14', judul: 'Ekosistem Lautan Desa', nilai: 84, warna: '#0a97d9', deskripsi: 'Pelestarian hutan mangrove primer Kuala Langsa.' }
+    ],
+    statistik: {
+      luasWilayah: 15.60,
+      jumlahPenduduk: 4850,
+      kepalaKeluarga: 1210,
+      garisPantai: 6.8,
+      ekosistemMangrove: 320
+    },
+    indikatorKunci: [
+      { id: 'ik-1', nama: 'Tutupan Hutan Mangrove', nilai: 82, warna: '#0284c7' },
+      { id: 'ik-2', nama: 'Rasio Abrasi Alur Muara', nilai: 44, warna: '#2563eb' },
+      { id: 'ik-3', nama: 'Risiko Banjir Pasang Rob', nilai: 68, warna: '#16a34a' },
+      { id: 'ik-4', nama: 'Kualitas Air Muara', nilai: 66, warna: '#059669' },
+      { id: 'ik-5', nama: 'Infrastruktur Pelabuhan TPI', nilai: 58, warna: '#dc2626' }
+    ],
+    zonaRisiko: [
+      {
+        nama: 'Batas Wilayah Administrasi Gampong Sungai Pauh (Induk) (BIG)',
+        kategori: 'batas-desa',
+        warna: '#38bdf8',
+        deskripsi: 'Garis batas resmi pemukiman dan wilayah administratif Gampong Sungai Pauh (Induk).',
+        koordinat: [
+          [4.4850, 97.9740],
+          [4.4865, 97.9835],
+          [4.4820, 97.9860],
+          [4.4750, 97.9840],
+          [4.4735, 97.9780],
+          [4.4760, 97.9730],
+          [4.4810, 97.9725],
+          [4.4850, 97.9740]
+        ]
+      },
+      {
+        nama: 'Zona Rawan Abrasi Alur Muara Sungai Pauh',
+        kategori: 'abrasi',
+        warna: '#ef4444',
+        deskripsi: 'Kikisan tebing tanah akibat hempasan gelombang kapal nelayan berkecepatan tinggi.',
+        koordinat: [
+          [4.4830, 97.9810],
+          [4.4855, 97.9840],
+          [4.4825, 97.9855],
+          [4.4805, 97.9820]
+        ]
+      }
+    ],
+    titikPeta: [
+      {
+        id: 'p-pauh-gov',
+        judul: 'Kantor Geuchik Gampong Sungai Pauh (Induk) (Pusat Pemerintahan)',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.478033, 97.979597],
+        status: 'Pusat Pemerintahan Desa',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: 'Mei 2026',
+        parameter: [
+          { label: 'Status Fasilitas', nilai: 'Kantor Kepala Desa Aktif' },
+          { label: 'Fasilitas Publik', nilai: 'SD Negeri Sungaipauh & Polindes' },
+          { label: 'Sumber Data', nilai: 'Shapefile BIG Kota Langsa' }
+        ],
+        deskripsi: 'Kantor Geuchik Gampong Sungai Pauh (Induk) sesuai koordinat resmi BIG.',
+        rekomendasi: 'Pusat koordinasi kelompok nelayan dan perlindungan mangrove pesisir.'
+      },
+      {
+        id: 'p-pauh-tpi',
+        judul: 'Tempat Pendaratan Ikan (TPI) & Dermaga Sungai Pauh',
+        kategori: 'infrastruktur',
+        iconType: 'rumah',
+        koordinat: [4.4815, 97.9820],
+        status: 'Aktivitas Nelayan Ramai',
+        level: 'normal',
+        foto: 'https://images.unsplash.com/photo-1518457607834-6e8d80c183c5?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '16 Mei 2026',
+        parameter: [
+          { label: 'Perahu Tambat', nilai: '85 Unit' },
+          { label: 'Hasil Tangkapan', nilai: '4 - 8 Ton / Hari' }
+        ],
+        deskripsi: 'Sentra ekonomi bahari tempat pendaratan dan lelang ikan hasil tangkapan nelayan Langsa Barat.',
+        rekomendasi: 'Peningkatan lantai dermaga beton tahan air asin dan penyediaan pasokan es bersih.'
+      },
+      {
+        id: 'p-pauh-abrasi',
+        judul: 'Titik Kritis Abrasi Tebing Alur Kapal Muara',
+        kategori: 'risiko-abrasi',
+        iconType: 'abrasi',
+        koordinat: [4.4835, 97.9835],
+        status: 'Kritis Terkikis',
+        level: 'bahaya',
+        foto: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=80',
+        tanggalPantau: '13 Mei 2026',
+        parameter: [
+          { label: 'Panjang Erosi', nilai: '320 Meter' },
+          { label: 'Pohon Mangrove Roboh', nilai: '±60 Pohon' }
+        ],
+        deskripsi: 'Tebing alur pelayaran yang terkikis akibat hempasan gelombang kapal boat nelayan.',
+        rekomendasi: 'Pemasangan rambu batas kecepatan kapal motor dan penanaman pasak bambu pelindung bakau.'
+      }
+    ]
+  }
+];
+
+    const DEFAULT_LAYERS = {
+      batasWilayah: true,
+      abrasi: true,
+      banjir: true,
+      rob: true,
+      biodiversitas: true,
+      mangrove: true,
+      titikPantau: true,
+      infrastruktur: true,
+      masterplan: true,
+      biomassa: true,
+      sumberdaya: false
+    };
+
+    // ==========================================
+    // 2. KOMPONEN UTAMA
+    // ==========================================
+    function App() {
+      // Data state dengan key v2
+      const [villages, setVillages] = useState(() => {
+        try {
+          const saved = localStorage.getItem('langsa_infografis_data_v2');
+          if (saved) return JSON.parse(saved);
+        } catch(e) {}
+        return DEFAULT_VILLAGES;
+      });
+
+      const [activeVillageId, setActiveVillageId] = useState(villages[0]?.id || 'sidodadi');
+      const activeVillage = villages.find(v => v.id === activeVillageId) || villages[0];
+
+      // Layer & Basemap state
+      const [layers, setLayers] = useState(DEFAULT_LAYERS);
+      const [opacity, setOpacity] = useState(0.65);
+      // Default: google_hybrid (Nama Jalan & Tempat Lengkap seperti Google Maps)
+      const [basemap, setBasemap] = useState('google_hybrid');
+
+      // Modals & Interaksi
+      const [selectedMarker, setSelectedMarker] = useState(null);
+      const [isAdminOpen, setIsAdminOpen] = useState(false);
+      const [isSdgsOpen, setIsSdgsOpen] = useState(false);
+      const [cursorCoords, setCursorCoords] = useState(activeVillage.koordinat);
+      const [is3dMode, setIs3dMode] = useState(false);
+
+      // Map Refs
+      const mapContainerRef = useRef(null);
+      const mapInstanceRef = useRef(null);
+      const tileGroupRef = useRef(null);
+      const markersLayerRef = useRef(null);
+      const polygonsLayerRef = useRef(null);
+
+      // Simpan ke localStorage saat data diedit
+      useEffect(() => {
+        try {
+          localStorage.setItem('langsa_infografis_data_v2', JSON.stringify(villages));
+        } catch(e) {}
+      }, [villages]);
+
+      // Builder Tile Basemap Group (Google Hybrid / Esri Hybrid / Google Roads / OSM / Topo)
+      const buildBasemapLayers = (type) => {
+        const group = L.layerGroup();
+        if (type === 'google_hybrid') {
+          // 1. Google Maps Satelit Hybrid (Citra Satelit + Nama Jalan + Nama Tempat Resmi Google)
+          L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxZoom: 20,
+            attribution: '&copy; Google Maps'
+          }).addTo(group);
+        } else if (type === 'google_roads') {
+          // 2. Google Maps Peta Jalan Standar
+          L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxZoom: 20,
+            attribution: '&copy; Google Maps'
+          }).addTo(group);
+        } else if (type === 'esri_hybrid') {
+          // 3. Esri Satelit + Label Batas & Kota + Label Jalan
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19,
+            attribution: '&copy; Esri World Imagery'
+          }).addTo(group);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19
+          }).addTo(group);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19
+          }).addTo(group);
+        } else if (type === 'osm') {
+          // 4. OpenStreetMap Vektor
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+          }).addTo(group);
+        } else if (type === 'topo') {
+          // 5. Peta Topografi & Kontur
+          L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+            maxZoom: 17,
+            attribution: '&copy; OpenTopoMap'
+          }).addTo(group);
+        } else {
+          L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxZoom: 20
+          }).addTo(group);
+        }
+        return group;
+      };
+
+      // Inisialisasi Peta Leaflet
+      useEffect(() => {
+        if (!mapContainerRef.current) return;
+        if (!mapInstanceRef.current) {
+          const map = L.map(mapContainerRef.current, {
+            center: activeVillage.koordinat,
+            zoom: activeVillage.zoom || 16,
+            zoomControl: false,
+            attributionControl: false
+          });
+
+          const baseGroup = buildBasemapLayers(basemap).addTo(map);
+          tileGroupRef.current = baseGroup;
+
+          polygonsLayerRef.current = L.layerGroup().addTo(map);
+          markersLayerRef.current = L.layerGroup().addTo(map);
+
+          map.on('mousemove', (e) => {
+            setCursorCoords([e.latlng.lat, e.latlng.lng]);
+          });
+
+          mapInstanceRef.current = map;
+        }
+      }, []);
+
+      // Update Basemap
+      useEffect(() => {
+        if (!mapInstanceRef.current) return;
+        if (tileGroupRef.current) {
+          mapInstanceRef.current.removeLayer(tileGroupRef.current);
+        }
+        const newGroup = buildBasemapLayers(basemap).addTo(mapInstanceRef.current);
+        tileGroupRef.current = newGroup;
+        newGroup.eachLayer(l => l.bringToBack());
+      }, [basemap]);
+
+      // Fly to active gampong
+      useEffect(() => {
+        if (mapInstanceRef.current && activeVillage) {
+          mapInstanceRef.current.flyTo(activeVillage.koordinat, activeVillage.zoom || 16, { duration: 1.2 });
+        }
+      }, [activeVillageId]);
+
+      // Animasi Kamera Elevasi Dinamis saat Mode 3D Infografis Aktif
+      useEffect(() => {
+        if (!mapInstanceRef.current || !activeVillage) return;
+        const targetZoom = is3dMode ? 17 : (activeVillage.zoom || 16);
+        mapInstanceRef.current.flyTo(activeVillage.koordinat, targetZoom, {
+          duration: 1.0,
+          easeLinearity: 0.25
+        });
+      }, [is3dMode]);
+
+      // Render Polygons (Batas Wilayah Gampong BIG & Zona Risiko)
+      useEffect(() => {
+        if (!mapInstanceRef.current || !polygonsLayerRef.current) return;
+        polygonsLayerRef.current.clearLayers();
+
+        // 1. Batas Wilayah Administrasi Gampong (BIG)
+        if (layers.batasWilayah && activeVillage.batasWilayah) {
+          const batasPoly = L.polygon(activeVillage.batasWilayah, {
+            color: '#38bdf8',
+            dashArray: is3dMode ? '8, 4' : '6, 6',
+            weight: is3dMode ? 3.5 : 2.5,
+            opacity: 1.0,
+            fillColor: '#0284c7',
+            fillOpacity: is3dMode ? opacity * 0.18 : opacity * 0.12,
+            interactive: false // Bebas klik: tidak menghalangi ikon di dalam polygon
+          });
+          polygonsLayerRef.current.addLayer(batasPoly);
+        }
+
+        // 2. Zona Risiko & Mangrove
+        if (activeVillage.zonaRisiko) {
+          activeVillage.zonaRisiko.forEach(zona => {
+            let show = true;
+            if (zona.kategori === 'abrasi' && !layers.abrasi) show = false;
+            if (zona.kategori === 'banjir' && !layers.banjir) show = false;
+            if (zona.kategori === 'mangrove' && !layers.mangrove) show = false;
+            if (zona.kategori === 'batas-desa' && !layers.batasWilayah) show = false;
+
+            if (show && zona.kategori !== 'batas-desa') {
+              const poly = L.polygon(zona.koordinat, {
+                color: zona.warna,
+                weight: 2,
+                opacity: 0.9,
+                fillColor: zona.warna,
+                fillOpacity: opacity * 0.45
+              });
+              poly.bindTooltip(`<strong>${zona.nama}</strong><br/>${zona.deskripsi}`, {
+                sticky: true,
+                className: 'bg-slate-900 text-white text-xs p-1.5 rounded shadow-lg border border-slate-700'
+              });
+              polygonsLayerRef.current.addLayer(poly);
+            }
+          });
+        }
+      }, [activeVillage, layers, opacity, is3dMode]);
+
+      // Render Markers Ikon Interaktif
+      useEffect(() => {
+        if (!mapInstanceRef.current || !markersLayerRef.current) return;
+        markersLayerRef.current.clearLayers();
+
+        if (activeVillage.titikPeta) {
+          activeVillage.titikPeta.forEach(titik => {
+            let show = true;
+            if (titik.kategori === 'kualitas-air' && !layers.titikPantau) show = false;
+            if (titik.kategori === 'risiko-abrasi' && !layers.abrasi) show = false;
+            if (titik.kategori === 'risiko-banjir' && !layers.banjir) show = false;
+            if (titik.kategori === 'risiko-rob' && !layers.rob) show = false;
+            if (titik.kategori === 'infrastruktur' && !layers.infrastruktur) show = false;
+            if (titik.kategori === 'teknologi-inovasi' && !layers.biomassa) show = false;
+
+            if (show) {
+              const isGov = titik.id && titik.id.includes('gov');
+              let bgColor = 'bg-orange-500';
+              let ringColor = 'ring-orange-400/50 border-orange-200';
+              let svgPath = '';
+
+              if (isGov) {
+                bgColor = 'bg-emerald-600';
+                ringColor = 'ring-emerald-400/60 border-emerald-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>';
+              } else if (titik.iconType === 'air') {
+                bgColor = 'bg-sky-500';
+                ringColor = 'ring-sky-400/50 border-sky-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg>';
+              } else if (titik.iconType === 'abrasi') {
+                bgColor = 'bg-red-600';
+                ringColor = 'ring-red-400/50 border-red-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>';
+              } else if (titik.iconType === 'banjir') {
+                bgColor = 'bg-blue-600';
+                ringColor = 'ring-blue-400/50 border-blue-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z"/></svg>';
+              } else if (titik.iconType === 'biomassa') {
+                bgColor = 'bg-amber-500';
+                ringColor = 'ring-amber-400/50 border-amber-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>';
+              } else {
+                bgColor = 'bg-orange-500';
+                ringColor = 'ring-orange-400/50 border-orange-200';
+                svgPath = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>';
+              }
+
+              let customIcon;
+              if (is3dMode) {
+                // Marker 3D Infografis: Elevated Pin + Glowing Vertical Stem + Ground Shadow & Radar
+                customIcon = L.divIcon({
+                  className: 'custom-interactive-marker-3d',
+                  html: `
+                    <div class="relative group cursor-pointer flex flex-col items-center justify-end select-none" style="width: 50px; height: 68px; margin-left: -25px; margin-top: -68px;">
+                      <!-- Ground Base Shadow & Animated Ground Radar -->
+                      <div class="absolute bottom-0 w-8 h-2.5 rounded-full bg-slate-950/60 marker-ground-shadow"></div>
+                      <div class="absolute bottom-[-2px] w-6 h-6 rounded-full border border-sky-400 animate-ping opacity-60 pointer-events-none"></div>
+                      
+                      <!-- Vertical Neon 3D Pin Stem -->
+                      <div class="w-[2.5px] h-6 bg-gradient-to-t from-sky-400 via-sky-300 to-white shadow-[0_0_8px_rgba(56,189,248,0.9)] z-0"></div>
+                      
+                      <!-- Elevated Floating 3D Badge -->
+                      <div class="relative z-10 w-11 h-11 rounded-2xl ${bgColor} text-white flex items-center justify-center shadow-[0_12px_24px_rgba(0,0,0,0.4)] border-2 border-white ring-2 ${ringColor} marker-3d-elevated group-hover:scale-115 transition-transform duration-200">
+                        ${svgPath}
+                      </div>
+
+                      <!-- 3D Tooltip Label -->
+                      <div class="absolute -top-3 bg-slate-900/95 backdrop-blur-md text-white font-extrabold text-[10px] px-2.5 py-1 rounded-lg shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-30 border border-sky-400/50">
+                        ${titik.judul}
+                      </div>
+                    </div>
+                  `,
+                  iconSize: [50, 68],
+                  iconAnchor: [25, 68]
+                });
+              } else {
+                // Standar 2D Marker
+                customIcon = L.divIcon({
+                  className: 'custom-interactive-marker',
+                  html: `
+                    <div class="relative group cursor-pointer -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
+                      <div class="marker-pulse ${bgColor}"></div>
+                      <div class="relative z-10 w-10 h-10 rounded-full ${bgColor} text-white flex items-center justify-center shadow-xl border-2 border-white ring-2 ${ringColor} transform hover:scale-125 transition-transform duration-200">
+                        ${svgPath}
+                      </div>
+                      <div class="absolute bottom-11 bg-slate-900/95 backdrop-blur text-white font-extrabold text-[11px] px-2.5 py-1 rounded-lg shadow-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-30 border border-slate-700">
+                        ${titik.judul}
+                      </div>
+                    </div>
+                  `,
+                  iconSize: [40, 40],
+                  iconAnchor: [20, 20]
+                });
+              }
+
+              const marker = L.marker(titik.koordinat, { icon: customIcon });
+              marker.on('click', () => setSelectedMarker(titik));
+              markersLayerRef.current.addLayer(marker);
+            }
+          });
+        }
+      }, [activeVillage, layers, is3dMode]);
+
+      return (
+        <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-900">
+          {/* 1. HEADER (ATAS) */}
+          <header className="h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between shadow-sm z-30 relative select-none">
+            {/* Logo PKM / Universitas Samudra */}
+            <div className="flex items-center space-x-3 min-w-[260px]">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-500 text-white flex items-center justify-center shadow-md shadow-sky-500/20">
+                <svg className="w-6 h-6 animate-pulse" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                </svg>
+              </div>
+              <div>
+                <div className="flex items-center space-x-1.5">
+                  <h1 className="font-extrabold text-sm text-slate-900 tracking-tight">MUARA SAINTEK</h1>
+                  <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-1.5 py-0.5 rounded">PKM 2026</span>
+                </div>
+                <p className="text-[11px] font-medium text-slate-500">Satu Sehat, Maju untuk Berdampak</p>
+              </div>
+              <div className="hidden lg:block h-6 w-[1px] bg-slate-200 mx-2"></div>
+              <div className="hidden xl:flex items-center space-x-2 text-xs text-slate-600 font-semibold">
+                <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-sky-700 font-black text-[10px]">FST</span>
+                <span>Universitas Samudra</span>
+              </div>
+            </div>
+
+            {/* Judul & Pemilih Gampong (5 Gampong Kota Langsa) */}
+            <div className="flex flex-col md:flex-row items-center gap-3">
+              <div className="text-center hidden sm:block">
+                <div className="flex items-center justify-center space-x-2">
+                  <span className="font-bold text-slate-900 text-sm md:text-base">Peta Infografis Geospasial Pesisir</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 animate-ping"></span>
+                    Data Resmi BIG
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">Kawasan Pesisir & Muara Kota Langsa, Provinsi Aceh</p>
+              </div>
+
+              {/* Selector Gampong */}
+              <div className="relative">
+                <div className="flex items-center bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 shadow-sm hover:bg-sky-100/70 transition-colors">
+                  <svg className="w-4 h-4 text-sky-600 mr-1.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                  <select
+                    value={activeVillageId}
+                    onChange={(e) => setActiveVillageId(e.target.value)}
+                    className="bg-transparent text-xs font-extrabold text-sky-950 focus:outline-none cursor-pointer pr-3"
+                  >
+                    {villages.map(v => (
+                      <option key={v.id} value={v.id} className="text-slate-800 font-medium py-1">
+                        {v.nama} ({v.kecamatan.replace('Kecamatan ', '')})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Tombol Aksi Kanan & Mode Admin */}
+            <div className="flex items-center space-x-2.5">
+              <button 
+                onClick={() => setIsAdminOpen(true)}
+                className="flex items-center space-x-2 bg-gradient-to-r from-sky-700 to-sky-900 hover:from-sky-800 hover:to-slate-900 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-sm transition-all"
+              >
+                <svg className="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                <span>Kelola Data (Admin)</span>
+              </button>
+            </div>
+          </header>
+
+          {/* 2. BODY UTAMA (3 KOLOM) */}
+          <main className="flex-1 flex overflow-hidden relative">
+            
+            {/* KOLOM KIRI: LAPISAN PETA */}
+            <aside className="w-72 bg-white/95 backdrop-blur border-r border-slate-200 flex flex-col h-full shadow-sm z-20 select-none overflow-y-auto">
+              <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div className="flex items-center space-x-2">
+                  <svg className="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                  <h2 className="text-xs font-extrabold tracking-wider uppercase text-slate-800">Lapisan Peta</h2>
+                </div>
+                <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-1.5 py-0.5 rounded">Filter GIS</span>
+              </div>
+
+              <div className="p-3.5 space-y-4 text-xs">
+                {/* Batas Administrasi Resmi BIG */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-sky-600 font-black">◆</span>
+                    <span>Batas Administrasi Gampong</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input 
+                          type="checkbox" 
+                          checked={layers.batasWilayah} 
+                          onChange={() => setLayers({ ...layers, batasWilayah: !layers.batasWilayah })} 
+                          className="rounded text-sky-600 accent-sky-600 w-3.5 h-3.5 cursor-pointer" 
+                        />
+                        <span className="font-bold text-slate-800">Batas Wilayah (Data BIG)</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded border-2 border-dashed border-sky-500 bg-sky-100"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Ancaman Bencana */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-red-500 font-black">◆</span>
+                    <span>Ancaman Bencana (Risiko)</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.abrasi} onChange={() => setLayers({ ...layers, abrasi: !layers.abrasi })} className="rounded text-red-600 accent-red-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Risiko Abrasi</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-red-500"></span>
+                    </label>
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.banjir} onChange={() => setLayers({ ...layers, banjir: !layers.banjir })} className="rounded text-red-600 accent-red-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Risiko Banjir</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-red-500"></span>
+                    </label>
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.rob} onChange={() => setLayers({ ...layers, rob: !layers.rob })} className="rounded text-red-600 accent-red-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Risiko Rob / Pasang Laut</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-red-500"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Keanekaragaman & Ekosistem */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-emerald-500 font-black">◆</span>
+                    <span>Keanekaragaman & Ekosistem</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.biodiversitas} onChange={() => setLayers({ ...layers, biodiversitas: !layers.biodiversitas })} className="rounded text-emerald-600 accent-emerald-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Biodiversitas Pesisir</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-emerald-500"></span>
+                    </label>
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.mangrove} onChange={() => setLayers({ ...layers, mangrove: !layers.mangrove })} className="rounded text-emerald-600 accent-emerald-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Hutan Mangrove</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-emerald-500"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Kualitas Air */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-sky-500 font-black">◆</span>
+                    <span>Kualitas Air</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.titikPantau} onChange={() => setLayers({ ...layers, titikPantau: !layers.titikPantau })} className="rounded text-sky-600 accent-sky-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Titik Pantau Kualitas Air</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded-full bg-sky-500"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Infrastruktur & Perencanaan */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-amber-500 font-black">◆</span>
+                    <span>Infrastruktur & Perencanaan</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.infrastruktur} onChange={() => setLayers({ ...layers, infrastruktur: !layers.infrastruktur })} className="rounded text-amber-600 accent-amber-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Infrastruktur & Pemukiman</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-amber-500"></span>
+                    </label>
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.masterplan} onChange={() => setLayers({ ...layers, masterplan: !layers.masterplan })} className="rounded text-amber-600 accent-amber-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Rencana Tata Ruang Gampong</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-amber-500"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Teknologi & Inovasi */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center space-x-1.5 text-slate-800 font-extrabold text-[11px]">
+                    <span className="text-yellow-500 font-black">◆</span>
+                    <span>Teknologi & Inovasi</span>
+                  </div>
+                  <div className="pl-3 space-y-1 text-slate-600">
+                    <label className="flex items-center justify-between hover:bg-slate-50 p-1 rounded cursor-pointer">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" checked={layers.biomassa} onChange={() => setLayers({ ...layers, biomassa: !layers.biomassa })} className="rounded text-yellow-600 accent-yellow-600 w-3.5 h-3.5 cursor-pointer" />
+                        <span className="font-medium">Prototype Teknologi Biomassa</span>
+                      </div>
+                      <span className="w-3.5 h-3.5 rounded bg-yellow-500"></span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Transparansi Slider */}
+                <div className="pt-3 border-t border-slate-200">
+                  <div className="flex items-center justify-between mb-1 text-[11px] font-bold text-slate-700">
+                    <span>Transparansi Layer</span>
+                    <span className="text-sky-700 font-black">{Math.round(opacity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="1.0"
+                    step="0.05"
+                    value={opacity}
+                    onChange={(e) => setOpacity(parseFloat(e.target.value))}
+                    className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600"
+                  />
+                </div>
+
+                {/* Pilihan Basemap Lengkap */}
+                <div className="pt-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Basemap (Peta Dasar)</label>
+                  <select
+                    value={basemap}
+                    onChange={(e) => setBasemap(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+                  >
+                    <option value="google_hybrid">⭐ Google Maps Satelit Hybrid (Nama Jalan & Tempat)</option>
+                    <option value="esri_hybrid">Esri Satelit Hybrid (+ Label Jalan & Kota)</option>
+                    <option value="google_roads">Google Maps Peta Jalan Standar</option>
+                    <option value="osm">Peta Vektor OpenStreetMap</option>
+                    <option value="topo">Peta Topografi & Kontur</option>
+                  </select>
+                </div>
+              </div>
+            </aside>
+
+            {/* KOLOM TENGAH: PETA INTERAKTIF */}
+            <div className="relative z-0 flex-1 h-full w-full bg-slate-900 overflow-hidden" style={{ isolation: 'isolate', zIndex: 0 }}>
+              
+              {/* 3D Perspective Viewport */}
+              <div className="map-3d-viewport">
+                <div 
+                  ref={mapContainerRef} 
+                  className={`map-3d-canvas ${is3dMode ? 'is-3d' : ''}`}
+                />
+              </div>
+
+              {/* Atmospheric Overlays saat Mode 3D Aktif */}
+              <div className="map-3d-atmosphere pointer-events-none" style={{ opacity: is3dMode ? 1 : 0 }} />
+              <div className="map-3d-vignette pointer-events-none" style={{ opacity: is3dMode ? 1 : 0 }} />
+              <div className="map-frame-border pointer-events-none" style={{ opacity: is3dMode ? 1 : 0 }} />
+
+              {/* Label Wilayah & Telemetri Melayang Atas */}
+              <div className="absolute top-5 left-1/2 -translate-x-1/2 pointer-events-none z-10 select-none text-center">
+                <div className={`transition-all duration-300 ${is3dMode ? 'scale-100' : 'scale-95'}`}>
+                  <div className="bg-slate-900/90 backdrop-blur-md px-4 py-1.5 rounded-full border border-sky-400/40 shadow-xl inline-flex items-center space-x-2">
+                    <span className={`w-2 h-2 rounded-full ${is3dMode ? 'bg-sky-400 animate-ping' : 'bg-emerald-400 animate-pulse'}`}></span>
+                    <span className="text-white font-extrabold tracking-wider text-xs uppercase">
+                      {is3dMode ? `MODE 3D INFOGRAFIS · ${activeVillage.nama.toUpperCase()}` : 'KOTA LANGSA, ACEH'}
+                    </span>
+                    {is3dMode && (
+                      <span className="text-[10px] font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/40">
+                        HD SATELIT 3D
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* HUD Kanan Atas: Telemetri & Tombol Google Earth 3D */}
+              {is3dMode && (
+                <div className="absolute top-5 right-6 pointer-events-auto z-10 select-none flex items-center space-x-2">
+                  <div className="bg-slate-900/85 backdrop-blur-md border border-slate-700/80 text-slate-300 font-bold text-[11px] px-3 py-1.5 rounded-xl shadow-lg flex items-center space-x-2">
+                    <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                    <span>Elevasi Pin 3D Aktif</span>
+                  </div>
+                  <a
+                    href={`https://earth.google.com/web/search/Kota+Langsa,+Aceh/@${activeVillage.koordinat[0]},${activeVillage.koordinat[1]},150a,800d,35y,0h,45t,0r`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-sky-600/90 hover:bg-sky-500 text-white font-bold text-xs px-3 py-1.5 rounded-xl shadow-lg border border-sky-400/50 flex items-center space-x-1.5 transition-all hover:scale-105"
+                    title="Buka tampilan 3D Photogrammetry Kota Langsa di Google Earth"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 01-4-10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/><path d="M2 12h20"/></svg>
+                    <span>Google Earth 3D</span>
+                  </a>
+                </div>
+              )}
+
+              {/* Floating Pill Gampong Aktif */}
+              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+                <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 text-white px-4 py-2 rounded-xl shadow-2xl flex items-center space-x-3">
+                  <div className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping"></div>
+                  <div>
+                    <div className="text-xs font-extrabold tracking-wide text-sky-200">{activeVillage.nama}</div>
+                    <div className="text-[10px] text-slate-300">{activeVillage.kecamatan}, Kota Langsa &middot; Koordinat BIG Terverifikasi</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kontrol Navigasi Peta di Pojok Kiri Bawah */}
+              <div className="absolute bottom-8 left-5 z-20 flex flex-col items-center space-y-2 bg-slate-900/85 backdrop-blur-md p-1.5 rounded-xl border border-slate-700/60 shadow-xl">
+                <button
+                  onClick={() => mapInstanceRef.current?.flyTo(activeVillage.koordinat, activeVillage.zoom || 16)}
+                  title="Pusatkan ke Gampong"
+                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/><path d="M2 12h20"/></svg>
+                </button>
+                <div className="w-6 h-[1px] bg-slate-700"></div>
+                <button
+                  onClick={() => mapInstanceRef.current?.zoomIn()}
+                  title="Perbesar"
+                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white flex items-center justify-center font-bold text-base transition-colors"
+                >
+                  +
+                </button>
+                <button
+                  onClick={() => mapInstanceRef.current?.zoomOut()}
+                  title="Perkecil"
+                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white flex items-center justify-center font-bold text-base transition-colors"
+                >
+                  -
+                </button>
+                <div className="w-6 h-[1px] bg-slate-700"></div>
+                <button
+                  onClick={() => setIs3dMode(!is3dMode)}
+                  title={is3dMode ? "Kembali ke Tampilan 2D Standar" : "Aktifkan Mode 3D Infografis Satelit"}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-black transition-all ${
+                    is3dMode 
+                      ? 'bg-sky-500 text-white shadow-lg ring-2 ring-sky-300' 
+                      : 'bg-slate-800 text-slate-200 hover:bg-sky-600 hover:text-white'
+                  }`}
+                >
+                  3D
+                </button>
+              </div>
+            </div>
+
+            {/* KOLOM KANAN: PROFIL DESA */}
+            <aside className="w-84 lg:w-96 bg-white/95 backdrop-blur border-l border-slate-200 flex flex-col h-full shadow-sm z-20 select-none overflow-y-auto">
+              <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div className="flex items-center space-x-2">
+                  <svg className="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                  <h2 className="text-xs font-extrabold tracking-wider uppercase text-slate-800">Profil Desa</h2>
+                </div>
+                <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-1.5 py-0.5 rounded">
+                  {activeVillage.tipe}
+                </span>
+              </div>
+
+              <div className="p-4 space-y-4 text-xs">
+                {/* Identitas Gampong */}
+                <div>
+                  <h3 className="text-base font-black text-slate-900 leading-snug">{activeVillage.nama}</h3>
+                  <p className="text-xs text-slate-500 font-semibold">{activeVillage.kecamatan}, {activeVillage.kota}</p>
+                  
+                  <div className="mt-2 flex items-center space-x-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span className="text-[11px] font-bold text-emerald-800">{activeVillage.status}</span>
+                  </div>
+
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-600 text-justify">
+                    {activeVillage.deskripsi}
+                  </p>
+                </div>
+
+                {/* Galeri Foto Lapangan */}
+                {activeVillage.galeri && activeVillage.galeri.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {activeVillage.galeri.map((foto, idx) => (
+                        <div key={idx} className="rounded-lg overflow-hidden h-16 bg-slate-100 border border-slate-200">
+                          <img src={foto.url} alt={foto.caption} className="w-full h-full object-cover" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* SKOR SDG DESA */}
+                <div className="pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <h4 className="text-xs font-black uppercase text-slate-900 tracking-wide">Skor SDG Desa</h4>
+                    <span className="text-[10px] text-slate-500 font-medium">Berdasarkan Target SDGs</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 mt-2">
+                    {activeVillage.sdgs && activeVillage.sdgs.map(sdg => (
+                      <div
+                        key={sdg.id}
+                        onClick={() => setIsSdgsOpen(true)}
+                        className="bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-xl p-2 flex flex-col items-center text-center transition-all cursor-pointer group shadow-sm"
+                      >
+                        <div 
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-white font-black text-[11px] mb-1 shadow-sm"
+                          style={{ backgroundColor: sdg.warna }}
+                        >
+                          {sdg.nilai}
+                        </div>
+                        <div className="text-[9.5px] font-bold text-slate-700 line-clamp-2 leading-tight group-hover:text-sky-900">
+                          {sdg.judul}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => setIsSdgsOpen(true)}
+                    className="w-full mt-2.5 py-1.5 text-center text-xs font-bold text-sky-700 hover:text-sky-900 hover:bg-sky-50 rounded-lg border border-sky-200 transition-all"
+                  >
+                    Lihat Detail SDGs &rarr;
+                  </button>
+                </div>
+
+                {/* STATISTIK UTAMA */}
+                <div className="pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-black uppercase text-slate-900 tracking-wide">Statistik Utama</h4>
+                    <span className="text-[10px] text-sky-700 font-bold bg-sky-50 px-1.5 py-0.5 rounded">Data Lapangan</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <div className="text-[10px] text-slate-500">Luas Wilayah</div>
+                      <div className="text-xs font-black text-slate-800">{activeVillage.statistik?.luasWilayah} km²</div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <div className="text-[10px] text-slate-500">Penduduk</div>
+                      <div className="text-xs font-black text-slate-800">{activeVillage.statistik?.jumlahPenduduk?.toLocaleString('id-ID')} jiwa</div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <div className="text-[10px] text-slate-500">Kepala Keluarga</div>
+                      <div className="text-xs font-black text-slate-800">{activeVillage.statistik?.kepalaKeluarga} KK</div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center col-span-1">
+                      <div className="text-[10px] text-slate-500">Garis Pantai</div>
+                      <div className="text-xs font-black text-sky-700">{activeVillage.statistik?.garisPantai} km</div>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center col-span-2">
+                      <div className="text-[10px] text-slate-500">Ekosistem Mangrove</div>
+                      <div className="text-xs font-black text-emerald-700">{activeVillage.statistik?.ekosistemMangrove} ha</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* INDIKATOR KUNCI */}
+                <div className="pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-black uppercase text-slate-900 tracking-wide">Indikator Kunci</h4>
+                  </div>
+
+                  <div className="space-y-2">
+                    {activeVillage.indikatorKunci && activeVillage.indikatorKunci.map(ik => (
+                      <div key={ik.id} className="space-y-1">
+                        <div className="flex justify-between text-[11px] font-semibold">
+                          <span className="text-slate-700">{ik.nama}</span>
+                          <span className="font-black text-slate-900">{ik.nilai}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
+                          <div
+                            className="h-full rounded-full transition-all duration-700"
+                            style={{ width: `${ik.nilai}%`, backgroundColor: ik.warna }}
+                          ></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => setIsSdgsOpen(true)}
+                    className="w-full mt-3 py-1.5 text-center text-xs font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-all"
+                  >
+                    Lihat Detail Desa &rarr;
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </main>
+
+          {/* 3. FOOTER (BAWAH) */}
+          <footer className="h-7 bg-slate-900 border-t border-slate-800 px-4 flex items-center justify-between text-[11px] text-slate-400 select-none z-30">
+            <div className="flex items-center space-x-2 truncate">
+              <span className="text-slate-300 font-medium">Desa & Visualisasi: © PKM 2026 - Universitas Samudra</span>
+              <span className="text-slate-600">|</span>
+              <span className="truncate">Sumber Data: BIG ([Lapak GIS] KAB_LANGSA), KLHK, BMKG, Pemko Langsa</span>
+              <span className="text-slate-600">|</span>
+              <span>Waktu Data: Mei 2026</span>
+            </div>
+            <div className="flex items-center space-x-3 shrink-0">
+              <div className="hidden sm:flex items-center space-x-1 font-mono text-[10px]">
+                <span>Koordinat:</span>
+                <span className="text-sky-300">{cursorCoords[0].toFixed(6)}° N, {cursorCoords[1].toFixed(6)}° E</span>
+              </div>
+              <span className="text-slate-600 hidden sm:inline">|</span>
+              <div className="flex items-center space-x-1 text-emerald-400 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>Koneksi Stabil</span>
+              </div>
+            </div>
+          </footer>
+
+          {/* 4. MODAL INFOGRAFIS (SAAT IKON DI PETA DIKLIK) */}
+          {selectedMarker && (
+            <div 
+              className="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fadeIn"
+              style={{ zIndex: 99999 }}
+              onClick={() => setSelectedMarker(null)}
+            >
+              <div 
+                className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200 modal-enter"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Header Modal */}
+                <div className="bg-gradient-to-r from-sky-800 to-slate-900 p-4 text-white flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-white/20">
+                      Infografis Titik Peta
+                    </span>
+                    <h3 className="text-base font-extrabold mt-0.5 leading-snug">{selectedMarker.judul}</h3>
+                  </div>
+                  <button onClick={() => setSelectedMarker(null)} className="p-1 rounded-full hover:bg-white/20 text-white">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
+
+                {/* Body Modal */}
+                <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-700">
+                  <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-sky-100 text-sky-800">
+                      Status: {selectedMarker.status}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {selectedMarker.koordinat[0].toFixed(6)}° N, {selectedMarker.koordinat[1].toFixed(6)}° E
+                    </span>
+                  </div>
+
+                  {selectedMarker.foto && (
+                    <div className="rounded-xl overflow-hidden h-48 bg-slate-900 border border-slate-200">
+                      <img src={selectedMarker.foto} alt={selectedMarker.judul} className="w-full h-full object-cover" />
+                    </div>
+                  )}
+
+                  {/* Parameter Uji */}
+                  {selectedMarker.parameter && (
+                    <div className="space-y-1.5">
+                      <h4 className="font-extrabold text-xs text-slate-900 uppercase tracking-wide">
+                        Parameter & Pengukuran Lapangan
+                      </h4>
+                      <div className="grid grid-cols-2 gap-2">
+                        {selectedMarker.parameter.map((param, idx) => (
+                          <div key={idx} className="p-2.5 bg-sky-50/70 border border-sky-100 rounded-xl text-center">
+                            <span className="text-[10px] text-slate-500 block">{param.label}</span>
+                            <span className="text-xs font-black text-sky-950 mt-0.5 block">{param.nilai}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <h4 className="font-extrabold text-xs text-slate-900 uppercase tracking-wide mb-1">
+                      Deskripsi Pengamatan Lapangan
+                    </h4>
+                    <p className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-slate-600 leading-relaxed text-justify">
+                      {selectedMarker.deskripsi}
+                    </p>
+                  </div>
+
+                  {selectedMarker.rekomendasi && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                      <span className="font-extrabold text-emerald-900 text-xs block mb-1">Rekomendasi Tindakan</span>
+                      <p className="text-emerald-800 text-[11px] leading-relaxed">{selectedMarker.rekomendasi}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+                  <button onClick={() => setSelectedMarker(null)} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. MODAL DETAIL SDGS DESA */}
+          {isSdgsOpen && (
+            <div 
+              className="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fadeIn"
+              style={{ zIndex: 99999 }}
+              onClick={() => setIsSdgsOpen(false)}
+            >
+              <div 
+                className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200 modal-enter"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="bg-gradient-to-r from-sky-800 to-indigo-900 p-4 text-white flex items-center justify-between">
+                  <h3 className="text-base font-extrabold">Capaian Indikator SDGs {activeVillage.nama}</h3>
+                  <button onClick={() => setIsSdgsOpen(false)} className="p-1 rounded-full hover:bg-white/20 text-white">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-3 text-xs text-slate-700">
+                  {activeVillage.sdgs && activeVillage.sdgs.map(sdg => (
+                    <div key={sdg.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="font-extrabold text-slate-900">{sdg.kode}: {sdg.judul}</span>
+                        <span className="font-mono font-black text-sky-800">{sdg.nilai} / 100</span>
+                      </div>
+                      <div className="w-full bg-slate-200 rounded-full h-2 mb-2 overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${sdg.nilai}%`, backgroundColor: sdg.warna }}></div>
+                      </div>
+                      <p className="text-[11px] text-slate-600">{sdg.deskripsi}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+                  <button onClick={() => setIsSdgsOpen(false)} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 6. MODAL ADMIN / KELOLA DATA LAPANGAN */}
+          {isAdminOpen && (
+            <AdminModalComponent 
+              villages={villages}
+              activeVillageId={activeVillageId}
+              onClose={() => setIsAdminOpen(false)}
+              onSave={(updated) => {
+                setVillages(updated);
+                setIsAdminOpen(false);
+              }}
+              onReset={() => {
+                setVillages(DEFAULT_VILLAGES);
+                localStorage.removeItem('langsa_infografis_data_v2');
+                setIsAdminOpen(false);
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // ==========================================
+    // KOMPONEN ADMIN MODAL
+    // ==========================================
+    function AdminModalComponent({ villages, activeVillageId, onClose, onSave, onReset }) {
+      const [localVillages, setLocalVillages] = useState(JSON.parse(JSON.stringify(villages)));
+      const [selId, setSelId] = useState(activeVillageId);
+      const [tab, setTab] = useState('profil');
+      const [statusMsg, setStatusMsg] = useState('');
+
+      const vIdx = localVillages.findIndex(v => v.id === selId);
+      const curVillage = localVillages[vIdx] || localVillages[0];
+
+      // Form titik baru
+      const [newTitle, setNewTitle] = useState('');
+      const [newKat, setNewKat] = useState('kualitas-air');
+      const [newLat, setNewLat] = useState(curVillage.koordinat[0]);
+      const [newLng, setNewLng] = useState(curVillage.koordinat[1]);
+      const [newDesc, setNewDesc] = useState('');
+      const [newRek, setNewRek] = useState('');
+
+      const notify = (msg) => {
+        setStatusMsg(msg);
+        setTimeout(() => setStatusMsg(''), 3000);
+      };
+
+      const handleAddPoint = (e) => {
+        e.preventDefault();
+        let icon = 'rumah';
+        if (newKat === 'kualitas-air') icon = 'air';
+        if (newKat === 'risiko-abrasi') icon = 'abrasi';
+        if (newKat === 'risiko-banjir' || newKat === 'risiko-rob') icon = 'banjir';
+        if (newKat === 'teknologi-inovasi') icon = 'biomassa';
+
+        const pt = {
+          id: `p-${Date.now()}`,
+          judul: newTitle,
+          kategori: newKat,
+          iconType: icon,
+          koordinat: [parseFloat(newLat), parseFloat(newLng)],
+          status: 'Terpantau Lapangan',
+          foto: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=700&q=80',
+          tanggalPantau: 'Mei 2026',
+          parameter: [
+            { label: 'Status Uji', nilai: 'Hasil Lapangan' }
+          ],
+          deskripsi: newDesc,
+          rekomendasi: newRek
+        };
+
+        const updated = [...localVillages];
+        updated[vIdx].titikPeta = [...(updated[vIdx].titikPeta || []), pt];
+        setLocalVillages(updated);
+        setNewTitle('');
+        setNewDesc('');
+        setNewRek('');
+        notify('Titik infografis baru berhasil ditambahkan!');
+      };
+
+      const handleDeletePoint = (ptId) => {
+        const updated = [...localVillages];
+        updated[vIdx].titikPeta = updated[vIdx].titikPeta.filter(p => p.id !== ptId);
+        setLocalVillages(updated);
+        notify('Titik berhasil dihapus.');
+      };
+
+      const handleExportJSON = () => {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(localVillages, null, 2));
+        const a = document.createElement('a');
+        a.href = dataStr;
+        a.download = `data_infografis_gampong_langsa_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+        notify('File JSON berhasil diunduh!');
+      };
+
+      const handleImportJSON = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const data = JSON.parse(evt.target.result);
+            if (Array.isArray(data)) {
+              setLocalVillages(data);
+              notify('Data dari file JSON berhasil dimuat!');
+            }
+          } catch(err) {
+            alert('File JSON tidak valid');
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      return (
+        <div 
+          className="fixed inset-0 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-fadeIn"
+          style={{ zIndex: 99999 }}
+          onClick={onClose}
+        >
+          <div 
+            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full h-[88vh] flex flex-col border border-slate-200 overflow-hidden modal-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-extrabold tracking-wide">Panel Pengelola Data Lapangan (Admin PKM)</h3>
+                <p className="text-xs text-slate-400">Wadah input hasil riset SDGs, statistik desa, dan titik infografis peta</p>
+              </div>
+              <button onClick={onClose} className="p-1 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+
+            {/* Sub-Header Toolbar */}
+            <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center space-x-2">
+                <span className="font-bold text-slate-700">Pilih Gampong:</span>
+                <select
+                  value={selId}
+                  onChange={(e) => setSelId(e.target.value)}
+                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 font-bold text-slate-900"
+                >
+                  {localVillages.map(v => (
+                    <option key={v.id} value={v.id}>{v.nama} - {v.kecamatan}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-1 bg-slate-200 p-1 rounded-xl">
+                <button
+                  onClick={() => setTab('profil')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${tab === 'profil' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'}`}
+                >
+                  Profil & SDGs
+                </button>
+                <button
+                  onClick={() => setTab('titik')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${tab === 'titik' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'}`}
+                >
+                  Titik Peta ({curVillage.titikPeta?.length || 0})
+                </button>
+                <button
+                  onClick={() => setTab('backup')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${tab === 'backup' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'}`}
+                >
+                  Ekspor / Impor JSON
+                </button>
+              </div>
+            </div>
+
+            {statusMsg && (
+              <div className="bg-emerald-600 text-white px-4 py-1.5 text-xs font-bold">
+                ✓ {statusMsg}
+              </div>
+            )}
+
+            {/* Konten Form Tab */}
+            <div className="flex-1 overflow-y-auto p-5 text-xs text-slate-800 space-y-5">
+              {tab === 'profil' && (
+                <div className="space-y-5">
+                  {/* Profil Singkat */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">1. Informasi Wilayah Gampong</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Status Desa</label>
+                        <input
+                          type="text"
+                          value={curVillage.status}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].status = e.target.value;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Deskripsi Profil Desa</label>
+                        <textarea
+                          rows={2}
+                          value={curVillage.deskripsi}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].deskripsi = e.target.value;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg p-2"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Statistik */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">2. Statistik Utama (Angka Lapangan)</h4>
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Luas (km²)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={curVillage.statistik?.luasWilayah || 0}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].statistik.luasWilayah = parseFloat(e.target.value) || 0;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Penduduk (Jiwa)</label>
+                        <input
+                          type="number"
+                          value={curVillage.statistik?.jumlahPenduduk || 0}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].statistik.jumlahPenduduk = parseInt(e.target.value) || 0;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Kepala Keluarga (KK)</label>
+                        <input
+                          type="number"
+                          value={curVillage.statistik?.kepalaKeluarga || 0}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].statistik.kepalaKeluarga = parseInt(e.target.value) || 0;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Garis Pantai (km)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={curVillage.statistik?.garisPantai || 0}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].statistik.garisPantai = parseFloat(e.target.value) || 0;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold text-sky-700"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Mangrove (ha)</label>
+                        <input
+                          type="number"
+                          value={curVillage.statistik?.ekosistemMangrove || 0}
+                          onChange={(e) => {
+                            const up = [...localVillages];
+                            up[vIdx].statistik.ekosistemMangrove = parseFloat(e.target.value) || 0;
+                            setLocalVillages(up);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold text-emerald-700"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Skor SDGs */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">3. Skor Indikator SDGs Desa (Skala 0 - 100)</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {curVillage.sdgs && curVillage.sdgs.map(sdg => (
+                        <div key={sdg.id} className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1">
+                          <div className="flex justify-between font-bold text-xs">
+                            <span>{sdg.judul}</span>
+                            <span className="font-mono text-sky-800">{sdg.nilai} / 100</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={sdg.nilai}
+                            onChange={(e) => {
+                              const up = [...localVillages];
+                              const targetSdg = up[vIdx].sdgs.find(s => s.id === sdg.id);
+                              if (targetSdg) targetSdg.nilai = parseInt(e.target.value) || 0;
+                              setLocalVillages(up);
+                            }}
+                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Indikator Kunci */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">4. Indikator Kunci (%)</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {curVillage.indikatorKunci && curVillage.indikatorKunci.map(ik => (
+                        <div key={ik.id} className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1">
+                          <div className="flex justify-between font-bold text-xs">
+                            <span>{ik.nama}</span>
+                            <span className="font-mono">{ik.nilai}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={ik.nilai}
+                            onChange={(e) => {
+                              const up = [...localVillages];
+                              const targetIk = up[vIdx].indikatorKunci.find(i => i.id === ik.id);
+                              if (targetIk) targetIk.nilai = parseInt(e.target.value) || 0;
+                              setLocalVillages(up);
+                            }}
+                            className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === 'titik' && (
+                <div className="space-y-5">
+                  <form onSubmit={handleAddPoint} className="bg-sky-50 border border-sky-200 rounded-2xl p-4 space-y-3">
+                    <h4 className="font-extrabold text-sm text-sky-950">Tambah Titik Infografis Baru di {curVillage.nama}</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="md:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Nama / Judul Titik</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Misal: Titik Pantau Abrasi Muara"
+                          value={newTitle}
+                          onChange={(e) => setNewTitle(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Kategori</label>
+                        <select
+                          value={newKat}
+                          onChange={(e) => setNewKat(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold"
+                        >
+                          <option value="kualitas-air">Kualitas Air</option>
+                          <option value="risiko-abrasi">Risiko Abrasi</option>
+                          <option value="risiko-banjir">Risiko Banjir</option>
+                          <option value="risiko-rob">Risiko Rob</option>
+                          <option value="infrastruktur">Infrastruktur</option>
+                          <option value="teknologi-inovasi">Teknologi Biomassa</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Lintang (Lat)</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          required
+                          value={newLat}
+                          onChange={(e) => setNewLat(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Bujur (Lng)</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          required
+                          value={newLng}
+                          onChange={(e) => setNewLng(e.target.value)}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-700 mb-1">Deskripsi Hasil Temuan Lapangan</label>
+                      <textarea
+                        rows={2}
+                        required
+                        placeholder="Uraian kondisi aktual lokasi..."
+                        value={newDesc}
+                        onChange={(e) => setNewDesc(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-lg p-2"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-700 mb-1">Rekomendasi Tindakan</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Usulan mitigasi atau penanganan..."
+                        value={newRek}
+                        onChange={(e) => setNewRek(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-lg p-2"
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button type="submit" className="px-4 py-2 bg-sky-700 text-white rounded-xl font-bold">
+                        + Tambahkan Titik ke Peta
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* List Titik */}
+                  <div className="space-y-2">
+                    <h4 className="font-extrabold text-sm text-slate-900">Daftar Titik di {curVillage.nama}</h4>
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white overflow-hidden">
+                      {curVillage.titikPeta && curVillage.titikPeta.map(p => (
+                        <div key={p.id} className="p-3 flex items-center justify-between hover:bg-slate-50">
+                          <div>
+                            <div className="font-bold text-slate-900">{p.judul}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              {p.koordinat[0].toFixed(6)}° N, {p.koordinat[1].toFixed(6)}° E &middot; <span className="font-sans font-bold text-sky-700">{p.kategori}</span>
+                            </div>
+                          </div>
+                          <button onClick={() => handleDeletePoint(p.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === 'backup' && (
+                <div className="space-y-4">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">Unduh / Cadangkan Data (.json)</h4>
+                    <p className="text-slate-600 text-xs">Simpan seluruh data survei 5 gampong ke dalam 1 file JSON.</p>
+                    <button onClick={handleExportJSON} className="px-4 py-2 bg-slate-900 text-white rounded-xl font-bold">
+                      Unduh File JSON Data PKM
+                    </button>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+                    <h4 className="font-extrabold text-sm text-slate-900">Impor Data dari File (.json)</h4>
+                    <p className="text-slate-600 text-xs">Buka data survei yang dikerjakan rekan tim.</p>
+                    <input type="file" accept=".json" onChange={handleImportJSON} className="text-xs text-slate-600 cursor-pointer" />
+                  </div>
+
+                  <div className="bg-red-50 border border-red-200 rounded-2xl p-5 space-y-3">
+                    <h4 className="font-extrabold text-sm text-red-900">Reset ke Data Awal PKM</h4>
+                    <p className="text-red-700 text-xs">Kembalikan semua nilai ke pengaturan awal standar Kota Langsa (Data BIG).</p>
+                    <button onClick={onReset} className="px-4 py-2 bg-red-600 text-white rounded-xl font-bold">
+                      Reset ke Data Awal
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Admin */}
+            <div className="p-3.5 bg-slate-100 border-t border-slate-200 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">Tersimpan lokal di browser (LocalStorage)</span>
+              <div className="flex space-x-2">
+                <button onClick={onClose} className="px-4 py-2 bg-slate-200 text-slate-800 rounded-xl text-xs font-bold">
+                  Batal
+                </button>
+                <button onClick={() => onSave(localVillages)} className="px-5 py-2 bg-sky-700 text-white rounded-xl text-xs font-bold shadow-md">
+                  Terapkan Perubahan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Render App
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

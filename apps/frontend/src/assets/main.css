@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Scrollbar halus */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(241, 245, 249, 0.7);
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Leaflet isolasi layer & mode 3D perspektif */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: #e2e8f0;
+  font-family: inherit;
+  z-index: 1 !important;
+}
+
+.map-wrapper-isolate {
+  position: relative !important;
+  z-index: 0 !important;
+  isolation: isolate !important;
+}
+
+.map-3d-viewport {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  perspective: 1600px;
+  perspective-origin: 50% 65%;
+}
+
+.map-3d-canvas {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 65%;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-style: preserve-3d !important;
+}
+
+.map-3d-canvas.is-3d {
+  transform: translateZ(90px) rotateX(22deg) scale(1.08);
+  box-shadow: 0 30px 60px -15px rgba(15, 23, 42, 0.55);
+}
+
+.leaflet-pane,
+.leaflet-tile-pane,
+.leaflet-layer,
+.leaflet-tile-container {
+  transform-style: preserve-3d !important;
+}
+
+.leaflet-tile {
+  backface-visibility: visible !important;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.marker-pulse-ring {
+  animation: pulse-ring 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
