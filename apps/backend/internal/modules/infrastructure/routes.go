@@ -13,10 +13,7 @@ func RegisterPublicRoutes(r chi.Router, h *Handler) {
 
 // RegisterProtectedRoutes mounts write/delete future infrastructure planning endpoints under /api/v1.
 func RegisterProtectedRoutes(r chi.Router, h *Handler) {
-	r.Route("/infrastructure-plans", func(r chi.Router) {
-		r.Use(middleware.RequirePermission("infrastructure:write"))
-		r.Post("/", h.Create)
-		r.Put("/{id}", h.Update)
-		r.Delete("/{id}", h.Delete)
-	})
+	r.With(middleware.RequirePermission("infrastructure:write")).Post("/infrastructure-plans", h.Create)
+	r.With(middleware.RequirePermission("infrastructure:write")).Put("/infrastructure-plans/{id}", h.Update)
+	r.With(middleware.RequirePermission("infrastructure:write")).Delete("/infrastructure-plans/{id}", h.Delete)
 }

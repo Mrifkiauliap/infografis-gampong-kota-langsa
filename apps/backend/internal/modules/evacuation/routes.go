@@ -13,10 +13,7 @@ func RegisterPublicRoutes(r chi.Router, h *Handler) {
 
 // RegisterProtectedRoutes mounts write/delete evacuation location snapshot endpoints under /api/v1.
 func RegisterProtectedRoutes(r chi.Router, h *Handler) {
-	r.Route("/evacuation-snapshots", func(r chi.Router) {
-		r.Use(middleware.RequirePermission("evacuation:write"))
-		r.Post("/", h.Create)
-		r.Put("/{id}", h.Update)
-		r.Delete("/{id}", h.Delete)
-	})
+	r.With(middleware.RequirePermission("evacuation:write")).Post("/evacuation-snapshots", h.Create)
+	r.With(middleware.RequirePermission("evacuation:write")).Put("/evacuation-snapshots/{id}", h.Update)
+	r.With(middleware.RequirePermission("evacuation:write")).Delete("/evacuation-snapshots/{id}", h.Delete)
 }

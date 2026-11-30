@@ -13,19 +13,14 @@ func RegisterPublicRoutes(r chi.Router, h *Handler) {
 
 // RegisterProtectedRoutes mounts map layer and spatial feature mutation endpoints with permission checks.
 func RegisterProtectedRoutes(r chi.Router, h *Handler) {
-	r.Route("/layers", func(r chi.Router) {
-		r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/", h.ListLayers)
-		r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/{id}/features", h.ListLayerFeatures)
-		r.With(middleware.RequirePermission("layers:manage")).Post("/", h.CreateLayer)
-		r.With(middleware.RequirePermission("layers:manage")).Put("/{id}", h.UpdateLayer)
-		r.With(middleware.RequirePermission("layers:manage")).Delete("/{id}", h.DeleteLayer)
-		r.With(middleware.RequirePermission("imports:run")).Post("/{id}/import-geojson", h.ImportGeoJSON)
-	})
+	r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/layers", h.ListLayers)
+	r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/layers/{id:[0-9]+}/features", h.ListLayerFeatures)
+	r.With(middleware.RequirePermission("layers:manage")).Post("/layers", h.CreateLayer)
+	r.With(middleware.RequirePermission("layers:manage")).Put("/layers/{id}", h.UpdateLayer)
+	r.With(middleware.RequirePermission("layers:manage")).Delete("/layers/{id}", h.DeleteLayer)
+	r.With(middleware.RequirePermission("imports:run")).Post("/layers/{id}/import-geojson", h.ImportGeoJSON)
 
-	r.Route("/features", func(r chi.Router) {
-		r.Use(middleware.RequirePermission("features:write"))
-		r.Post("/", h.CreateFeature)
-		r.Put("/{id}", h.UpdateFeature)
-		r.Delete("/{id}", h.DeleteFeature)
-	})
+	r.With(middleware.RequirePermission("features:write")).Post("/features", h.CreateFeature)
+	r.With(middleware.RequirePermission("features:write")).Put("/features/{id}", h.UpdateFeature)
+	r.With(middleware.RequirePermission("features:write")).Delete("/features/{id}", h.DeleteFeature)
 }
