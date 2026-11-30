@@ -6,12 +6,17 @@ import (
 	"github.com/langsa-gampong/infografis-backend/internal/middleware"
 )
 
-// RegisterRoutes mounts future infrastructure planning endpoints under /api/v1.
-func RegisterRoutes(r chi.Router, h *Handler) {
+// RegisterPublicRoutes mounts read-only infrastructure plan listing for public viewer access.
+func RegisterPublicRoutes(r chi.Router, h *Handler) {
+	r.Get("/infrastructure-plans", h.List)
+}
+
+// RegisterProtectedRoutes mounts write/delete future infrastructure planning endpoints under /api/v1.
+func RegisterProtectedRoutes(r chi.Router, h *Handler) {
 	r.Route("/infrastructure-plans", func(r chi.Router) {
-		r.With(middleware.RequirePermission("map:read")).Get("/", h.List)
-		r.With(middleware.RequirePermission("infrastructure:write")).Post("/", h.Create)
-		r.With(middleware.RequirePermission("infrastructure:write")).Put("/{id}", h.Update)
-		r.With(middleware.RequirePermission("infrastructure:write")).Delete("/{id}", h.Delete)
+		r.Use(middleware.RequirePermission("infrastructure:write"))
+		r.Post("/", h.Create)
+		r.Put("/{id}", h.Update)
+		r.Delete("/{id}", h.Delete)
 	})
 }

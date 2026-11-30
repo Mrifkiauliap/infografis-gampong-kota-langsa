@@ -6,15 +6,19 @@ import (
 	"github.com/langsa-gampong/infografis-backend/internal/middleware"
 )
 
-// RegisterRoutes mounts bootstrap and gampong read/write endpoints with permission checks.
-func RegisterRoutes(r chi.Router, h *Handler) {
-	r.With(middleware.RequirePermission("map:read")).Get("/bootstrap", h.Bootstrap)
-
+// RegisterPublicRoutes mounts read-only bootstrap and active gampong endpoints for public viewer access.
+func RegisterPublicRoutes(r chi.Router, h *Handler) {
+	r.Get("/bootstrap", h.Bootstrap)
 	r.Route("/gampong", func(r chi.Router) {
-		r.With(middleware.RequirePermission("map:read")).Get("/", h.List)
-		r.With(middleware.RequirePermission("map:read")).Get("/boundaries", h.Boundaries)
-		r.With(middleware.RequirePermission("map:read")).Get("/{slug}", h.Detail)
+		r.Get("/", h.List)
+		r.Get("/boundaries", h.Boundaries)
+		r.Get("/{slug}", h.Detail)
+	})
+}
 
+// RegisterProtectedRoutes mounts write/delete gampong endpoints protected by RBAC permissions.
+func RegisterProtectedRoutes(r chi.Router, h *Handler) {
+	r.Route("/gampong", func(r chi.Router) {
 		r.With(middleware.RequirePermission("gampong:write")).Post("/", h.Create)
 		r.With(middleware.RequirePermission("gampong:write")).Put("/{id}", h.Update)
 		r.With(middleware.RequirePermission("gampong:delete")).Delete("/{id}", h.Delete)

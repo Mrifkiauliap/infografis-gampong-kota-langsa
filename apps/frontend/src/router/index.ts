@@ -13,6 +13,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/public',
+      name: 'public',
+      component: DashboardView,
+      meta: { publicViewer: true },
+    },
+    {
       path: '/login',
       name: 'login',
       component: LoginView,
@@ -20,7 +26,7 @@ const router = createRouter({
     },
     {
       path: '/:pathMatch(.*)*',
-      redirect: '/',
+      redirect: '/public',
     },
   ],
 })
@@ -31,7 +37,7 @@ router.beforeEach(async (to) => {
     await auth.hydrateSession()
   }
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return { name: 'login' }
+    return { name: 'public' }
   }
   if (to.meta.guestOnly && auth.isAuthenticated) {
     return { name: 'dashboard' }

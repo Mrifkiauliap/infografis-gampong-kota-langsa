@@ -15,6 +15,10 @@ import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore, type BasemapId } from '@/stores/dashboard'
 import type { GeoJSONFeature } from '@/types/api'
 
+const props = defineProps<{
+  readOnly?: boolean
+}>()
+
 const emit = defineEmits<{
   (e: 'cursor-move', coords: { lat: number; lng: number }): void
   (e: 'zoom-change', zoom: number): void
@@ -44,7 +48,7 @@ const pendingBox = ref<{
 const savingBox = ref(false)
 const boxError = ref('')
 
-const canDrawAbrasion = computed(() => auth.hasPermission('features:write'))
+const canDrawAbrasion = computed(() => !props.readOnly && auth.hasPermission('features:write'))
 
 function getTileLayer(id: BasemapId): L.TileLayer {
   switch (id) {

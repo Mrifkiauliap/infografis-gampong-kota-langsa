@@ -7,7 +7,9 @@ Dokumen ini menjadi acuan desain antarmuka untuk aplikasi **Infografis & Sistem 
 ## 1. Prinsip Bahasa & Tata Letak Utama
 
 - **100% Bahasa Indonesia:** Seluruh teks antarmuka, tombol, label formulir, tooltip, nama tujuan SDGs, indikator, kategori lapisan, notifikasi, dan pesan validasi menggunakan Bahasa Indonesia baku yang ringkas.
-- **Model Akses (Auth-Only):** Pengguna yang belum terautentikasi langsung melihat halaman **Masuk (Login)** sebelum memuat peta. Menu pengelolaan data (edit profil, rekap SDGs bulanan, gambar kotak abrasi, snapshot evakuasi, rencana infrastruktur, user & RBAC) hanya muncul sesuai daftar `permissions` milik akun.
+- **Model Akses (Public Viewer + Login Admin/Operator):**
+  - Rute `/public` (dan `/` bagi pengunjung yang belum login) menampilkan **Halaman Public Viewer** secara *read-only* tanpa perlu login — menampilkan peta interaktif, 5 gampong aktif, profil, SDGs, statistik, indikator, modal infografis, snapshot evakuasi, dan rencana infrastruktur tanpa tombol tulis/edit/hapus/gambar kotak abrasi.
+  - Tombol **Masuk Admin** (`/login`) membuka akses penuh pengelolaan data (`Kelola Data`, `Gambar Kotak Abrasi`, `Simpan Snapshot Lokasi`, `Tambah Rencana Infrastruktur`, serta manajemen user & RBAC) sesuai array `permissions` akun.
 - **Tata Letak Dasbor 3-Kolom (`100vh` Desktop Grid):**
   1. **Header Atas (`56px`):** Brand PKM/FST Unsam, dropdown pemilih **5 Gampong Sasaran** (`Sidodadi — Titik Kumpul`, `Sidorejo`, `Pondok Pabrik`, `Pondok Keumuning`, `Sungai Pauh`), pemilih periode **Tahun & Bulan**, pencarian cepat lokasi/fitur, badge peran aktif, tombol panel **Snapshot Evakuasi**, **Rencana Infrastruktur**, **Kelola Data (Admin)**, dan **Keluar**.
   2. **Sidebar Kiri (`288px`–`312px`):** **Lapisan Peta** dikelompokkan sesuai domain riset (Batas Wilayah BIG, Kebencanaan & Abrasi/Kedalaman, Lingkungan & SDA, Infrastruktur & Tata Ruang, Titik Kumpul & Evakuasi, Lapisan Referensi BIG), slider transparansi overlay (`10%–100%`), dan pemilih Basemap (`Google Hybrid`, `Google Satellite`, `Esri Imagery`, `OpenStreetMap`, `OpenTopoMap`).

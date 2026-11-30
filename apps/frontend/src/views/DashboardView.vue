@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AdminModal from '@/components/AdminModal.vue'
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
@@ -16,7 +16,10 @@ import { useDashboardStore } from '@/stores/dashboard'
 
 const auth = useAuthStore()
 const store = useDashboardStore()
+const route = useRoute()
 const router = useRouter()
+
+const isReadOnly = computed(() => Boolean(route.meta.publicViewer) || !auth.isAuthenticated)
 
 const cursorCoords = ref<{ lat: number; lng: number } | null>(null)
 const zoomLevel = ref(13)
@@ -28,10 +31,13 @@ const isAdminOpen = ref(false)
 
 async function handleLogout() {
   await auth.logout()
-  await router.push({ name: 'login' })
+  await router.push({ name: 'public' })
 }
 
 onMounted(() => {
+  if (isReadOnly.value) {
+    store.isDrawAbrasionMode = false
+  }
   void store.initDashboard()
 })
 </script>
@@ -39,9 +45,10 @@ onMounted(() => {
 <template>
   <div class="flex h-screen w-screen flex-col overflow-hidden bg-slate-100">
     <AppHeader
+      :read-only="isReadOnly"
       @open-evacuation="isEvacuationOpen = true"
       @open-infrastructure="isInfrastructureOpen = true"
-      @open-admin="isAdminOpen = true"
+      @open-admin="!isReadOnly && (isAdminOpen = true)"
       @logout="handleLogout"
     />
 
@@ -54,12 +61,14 @@ onMounted(() => {
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <LayerPanel />
+      <LayerPanel :read-only="isReadOnly" />
       <MapCanvas
+        :read-only="isReadOnly"
         @cursor-move="cursorCoords = $event"
         @zoom-change="zoomLevel = $event"
       />
       <ProfilePanel
+        :read-only="isReadOnly"
         @open-sdgs="isSdgsOpen = true"
         @open-evacuation="isEvacuationOpen = true"
         @open-infrastructure="isInfrastructureOpen = true"
@@ -70,8 +79,16 @@ onMounted(() => {
 
     <InfographicModal />
     <SdgsDetailModal :open="isSdgsOpen" @close="isSdgsOpen = false" />
-    <EvacuationModal :open="isEvacuationOpen" @close="isEvacuationOpen = false" />
-    <InfrastructureModal :open="isInfrastructureOpen" @close="isInfrastructureOpen = false" />
-    <AdminModal :open="isAdminOpen" @close="isAdminOpen = false" />
+    <EvacuationModal
+      :open="isEvacuationOpen"
+      :read-only="isReadOnly"
+      @close="isEvacuationOpen = false"
+    />
+    <InfrastructureModal
+      :open="isInfrastructureOpen"
+      :read-only="isReadOnly"
+      @close="isInfrastructureOpen = false"
+    />
+    <AdminModal v-if="!isReadOnly" :open="isAdminOpen" @close="isAdminOpen = false" />
   </div>
 </template>

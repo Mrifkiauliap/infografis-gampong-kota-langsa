@@ -4,10 +4,14 @@ import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore, type BasemapId } from '@/stores/dashboard'
 
+const props = defineProps<{
+  readOnly?: boolean
+}>()
+
 const auth = useAuthStore()
 const store = useDashboardStore()
 
-const canWriteFeatures = computed(() => auth.hasPermission('features:write'))
+const canWriteFeatures = computed(() => !props.readOnly && auth.hasPermission('features:write'))
 
 const basemapOptions: Array<{ id: BasemapId; label: string }> = [
   { id: 'google_hybrid', label: 'Google Satelit Hibrida (Jalan & Label)' },

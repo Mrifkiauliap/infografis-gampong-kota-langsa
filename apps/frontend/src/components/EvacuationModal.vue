@@ -8,6 +8,7 @@ import { badgeHazardAHC, labelHazardAHC } from '@/utils/format'
 
 const props = defineProps<{
   open: boolean
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -17,7 +18,7 @@ const emit = defineEmits<{
 const auth = useAuthStore()
 const store = useDashboardStore()
 
-const canWrite = computed(() => auth.hasPermission('evacuation:write'))
+const canWrite = computed(() => !props.readOnly && auth.hasPermission('evacuation:write'))
 const filterGampongId = ref<number | ''>('')
 const showForm = ref(false)
 const saving = ref(false)

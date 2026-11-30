@@ -5,7 +5,7 @@ Dokumen ini menjadi perjanjian (*source of truth*) antara frontend (`apps/fronte
 ## 1. Konvensi Umum & Model Akses (Auth-Only + RBAC Dinamis)
 
 - **Base URL:** `/api/v1` (saat dev melalui Vite proxy ke `http://localhost:8080/api/v1`).
-- **Model Akses:** **Auth-Only.** Hanya `GET /api/v1/health`, `POST /api/v1/auth/login`, dan `POST /api/v1/auth/refresh` yang dapat dipanggil tanpa access token. Seluruh endpoint data, peta, dan media wajib menyertakan header `Authorization: Bearer <access_token>`.
+- **Model Akses:** **Public Read-Only Viewer + Protected Write/Admin RBAC.** Endpoint baca publik (`/api/v1/health`, `/api/v1/bootstrap`, `GET /api/v1/gampong`, `GET /api/v1/gampong/boundaries`, `GET /api/v1/gampong/{slug}`, `GET /api/v1/layers/{layerSlug}/features`, `GET /api/v1/media/{mediaId}/file`, `GET /api/v1/evacuation-snapshots`, `GET /api/v1/infrastructure-plans`) dapat diakses tanpa login menggunakan `OptionalAuthJWT` (hanya menampilkan gampong `status = 'active'` bagi publik). Seluruh endpoint mutasi (`POST`/`PUT`/`DELETE`), draft gampong (`gampong:read_draft`), manajemen user/RBAC, serta import wajib menyertakan header `Authorization: Bearer <access_token>`.
 - **Model RBAC:** Penegakan akses memakai **Permission Code** (bukan nama role hardcoded). Admin dapat membuat/mengubah `roles` dan memilih kombinasi `permissions` untuk tiap role secara dinamis.
 - **Format Body:** `application/json` (kecuali endpoint upload/import menggunakan `multipart/form-data`).
 - **Format Waktu:** ISO 8601 UTC (`2026-05-24T00:00:00Z`) atau tanggal `YYYY-MM-DD`.

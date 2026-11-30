@@ -6,11 +6,14 @@ import (
 	"github.com/langsa-gampong/infografis-backend/internal/middleware"
 )
 
-// RegisterRoutes mounts map layer and spatial feature endpoints with permission checks.
-func RegisterRoutes(r chi.Router, h *Handler) {
-	r.Route("/layers", func(r chi.Router) {
-		r.With(middleware.RequirePermission("map:read")).Get("/{layerSlug}/features", h.GetFeaturesBySlug)
+// RegisterPublicRoutes mounts read-only layer GeoJSON endpoints for public viewer access.
+func RegisterPublicRoutes(r chi.Router, h *Handler) {
+	r.Get("/layers/{layerSlug}/features", h.GetFeaturesBySlug)
+}
 
+// RegisterProtectedRoutes mounts map layer and spatial feature mutation endpoints with permission checks.
+func RegisterProtectedRoutes(r chi.Router, h *Handler) {
+	r.Route("/layers", func(r chi.Router) {
 		r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/", h.ListLayers)
 		r.With(middleware.RequireAnyPermission("layers:manage", "features:write")).Get("/{id}/features", h.ListLayerFeatures)
 		r.With(middleware.RequirePermission("layers:manage")).Post("/", h.CreateLayer)

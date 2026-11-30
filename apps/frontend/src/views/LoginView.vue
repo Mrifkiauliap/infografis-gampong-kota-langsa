@@ -90,6 +90,15 @@ async function handleSubmit() {
         >
           {{ auth.loading ? 'Memverifikasi...' : 'Masuk ke Dasbor Peta' }}
         </button>
+
+        <div class="pt-1 text-center">
+          <router-link
+            to="/public"
+            class="text-xs font-bold text-sky-700 hover:underline"
+          >
+            ← Buka Halaman Publik (Viewer Tanpa Login)
+          </router-link>
+        </div>
       </form>
     </div>
   </div>

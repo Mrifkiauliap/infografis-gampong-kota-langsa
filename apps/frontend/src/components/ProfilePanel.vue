@@ -16,6 +16,10 @@ import ProtectedImage from '@/components/ProtectedImage.vue'
 import { useDashboardStore } from '@/stores/dashboard'
 import { formatPeriode } from '@/utils/format'
 
+const props = defineProps<{
+  readOnly?: boolean
+}>()
+
 const emit = defineEmits<{
   (e: 'open-sdgs'): void
   (e: 'open-evacuation'): void
@@ -136,7 +140,11 @@ function barColorClass(key: string): string {
           v-else
           class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-[11px] text-slate-500"
         >
-          Belum ada foto diunggah untuk gampong ini. Admin dapat mengunggah foto pada menu Kelola Data.
+          {{
+            props.readOnly
+              ? 'Belum ada foto dokumentasi untuk gampong ini.'
+              : 'Belum ada foto diunggah untuk gampong ini. Admin dapat mengunggah foto pada menu Kelola Data.'
+          }}
         </div>
       </div>
 

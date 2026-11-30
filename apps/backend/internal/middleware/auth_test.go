@@ -120,3 +120,43 @@ func TestAuthJWTAndRequirePermission(t *testing.T) {
 		t.Fatalf("expected 403 without gampong:write, got %d", rec.Code)
 	}
 }
+
+func TestOptionalAuthJWT(t *testing.T) {
+	const secret = "test-secret-key-min-16-chars"
+	loader := stubLoader{
+		user: middleware.AuthUser{
+			ID:          7,
+			Name:        "Admin",
+			Email:       "admin@unsam.ac.id",
+			IsActive:    true,
+			Role:        middleware.RoleInfo{ID: 1, Slug: "admin", Name: "Super Admin"},
+			Permissions: []string{"map:read", "gampong:read_draft"},
+		},
+		revoked: map[string]bool{},
+	}
+
+	handler := middleware.OptionalAuthJWT(secret, loader)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := middleware.UserFromContext(r.Context()); ok {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Anonymous viewer -> allowed without user in context (200)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/gampong", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for anonymous public request, got %d", rec.Code)
+	}
+
+	// Authenticated user -> user loaded into context (202)
+	token := signTestToken(t, secret, 7, "access", "valid-opt-jti")
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/gampong", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 when valid bearer token is present, got %d", rec.Code)
+	}
+}

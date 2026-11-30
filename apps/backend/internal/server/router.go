@@ -55,7 +55,18 @@ func NewRouter(cfg config.Config, db *sql.DB, authRepo auth.Repository) http.Han
 		r.Post("/auth/login", authHandler.Login)
 		r.Post("/auth/refresh", authHandler.Refresh)
 
-		// Protected endpoints (auth-only + dynamic RBAC)
+		// Public read-only viewer endpoints (optional Bearer token for draft visibility)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.OptionalAuthJWT(cfg.JWTSecret, authRepo))
+
+			gampong.RegisterPublicRoutes(r, gampongHandler)
+			layers.RegisterPublicRoutes(r, layersHandler)
+			media.RegisterPublicRoutes(r, mediaHandler)
+			evacuation.RegisterPublicRoutes(r, evacuationHandler)
+			infrastructure.RegisterPublicRoutes(r, infrastructureHandler)
+		})
+
+		// Protected mutation & admin endpoints (auth-only + dynamic RBAC)
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.AuthJWT(cfg.JWTSecret, authRepo))
 
@@ -65,11 +76,11 @@ func NewRouter(cfg config.Config, db *sql.DB, authRepo auth.Repository) http.Han
 
 			rbac.RegisterRoutes(r, rbacHandler)
 			users.RegisterRoutes(r, usersHandler)
-			gampong.RegisterRoutes(r, gampongHandler)
-			layers.RegisterRoutes(r, layersHandler)
-			media.RegisterRoutes(r, mediaHandler)
-			evacuation.RegisterRoutes(r, evacuationHandler)
-			infrastructure.RegisterRoutes(r, infrastructureHandler)
+			gampong.RegisterProtectedRoutes(r, gampongHandler)
+			layers.RegisterProtectedRoutes(r, layersHandler)
+			media.RegisterProtectedRoutes(r, mediaHandler)
+			evacuation.RegisterProtectedRoutes(r, evacuationHandler)
+			infrastructure.RegisterProtectedRoutes(r, infrastructureHandler)
 			importer.RegisterRoutes(r)
 		})
 	})

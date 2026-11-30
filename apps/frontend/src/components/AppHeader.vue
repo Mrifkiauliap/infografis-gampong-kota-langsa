@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Building2,
+  LogIn,
   LogOut,
   MapPin,
   Search,
@@ -8,9 +9,14 @@ import {
   ShieldAlert,
 } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
 import { NAMA_BULAN } from '@/utils/format'
+
+const props = defineProps<{
+  readOnly?: boolean
+}>()
 
 const emit = defineEmits<{
   (e: 'open-evacuation'): void
@@ -21,16 +27,19 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const store = useDashboardStore()
+const router = useRouter()
 
-const canManageAny = computed(() =>
-  auth.hasAnyPermission(
-    'gampong:write',
-    'features:write',
-    'evacuation:write',
-    'infrastructure:write',
-    'users:manage',
-    'roles:manage',
-  ),
+const canManageAny = computed(
+  () =>
+    !props.readOnly &&
+    auth.hasAnyPermission(
+      'gampong:write',
+      'features:write',
+      'evacuation:write',
+      'infrastructure:write',
+      'users:manage',
+      'roles:manage',
+    ),
 )
 
 const years = computed(() => {
@@ -159,7 +168,7 @@ async function onChangePeriod() {
       </button>
 
       <div
-        v-if="auth.user"
+        v-if="auth.user && !props.readOnly"
         class="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] lg:flex"
       >
         <span class="font-bold text-sky-300">{{ auth.user.name }}</span>
@@ -168,7 +177,26 @@ async function onChangePeriod() {
         </span>
       </div>
 
+      <span
+        v-if="props.readOnly"
+        class="hidden rounded-lg border border-emerald-600/50 bg-emerald-900/50 px-2 py-1 text-[10px] font-bold text-emerald-300 lg:inline-flex"
+      >
+        Mode Publik (Baca Saja)
+      </span>
+
       <button
+        v-if="!auth.isAuthenticated"
+        type="button"
+        title="Masuk sebagai Admin atau Operator"
+        class="flex items-center gap-1.5 rounded-lg border border-sky-500/60 bg-sky-700 px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-sky-600"
+        @click="router.push({ name: 'login' })"
+      >
+        <LogIn class="h-3.5 w-3.5" />
+        <span class="hidden sm:inline">Masuk Admin</span>
+      </button>
+
+      <button
+        v-else
         type="button"
         title="Keluar dari sistem"
         class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-red-500/60 hover:bg-red-600/20 hover:text-red-200"

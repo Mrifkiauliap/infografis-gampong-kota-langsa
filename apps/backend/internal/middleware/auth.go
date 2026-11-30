@@ -84,12 +84,26 @@ func WithAuthClaims(ctx context.Context, claims JWTClaims) context.Context {
 
 // AuthJWT validates the Bearer JWT access token, checks revocation, and loads fresh role permissions.
 func AuthJWT(jwtSecret string, loader UserLoader) func(http.Handler) http.Handler {
+	return authMiddleware(jwtSecret, loader, true)
+}
+
+// OptionalAuthJWT attaches AuthUser to context when a valid Bearer token is provided,
+// while allowing unauthenticated requests through as anonymous public viewers.
+func OptionalAuthJWT(jwtSecret string, loader UserLoader) func(http.Handler) http.Handler {
+	return authMiddleware(jwtSecret, loader, false)
+}
+
+func authMiddleware(jwtSecret string, loader UserLoader, required bool) func(http.Handler) http.Handler {
 	secretBytes := []byte(jwtSecret)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rawToken, ok := extractBearerToken(r.Header.Get("Authorization"))
 			if !ok {
+				if !required {
+					next.ServeHTTP(w, r)
+					return
+				}
 				response.ErrorWithAudit(w, r, http.StatusUnauthorized, "Token autentikasi wajib disertakan")
 				return
 			}
