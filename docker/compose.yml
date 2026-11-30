@@ -1,6 +1,9 @@
+name: infografis-langsa
+
 services:
   db:
     image: mariadb:10.11
+    container_name: langsa-db
     restart: unless-stopped
     environment:
       MARIADB_DATABASE: ${DB_NAME:-infografis_gampong}
@@ -19,6 +22,7 @@ services:
     build:
       context: ../apps/backend
       dockerfile: Dockerfile
+    container_name: langsa-api
     restart: unless-stopped
     depends_on:
       db:
@@ -47,12 +51,14 @@ services:
     build:
       context: ../apps/frontend
       dockerfile: Dockerfile
+    container_name: langsa-web
     restart: unless-stopped
     depends_on:
       - api
 
   cloudflared:
     image: cloudflare/cloudflared:latest
+    container_name: langsa-cloudflared
     restart: unless-stopped
     depends_on:
       - web
