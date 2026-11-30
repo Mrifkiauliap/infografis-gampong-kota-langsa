@@ -209,71 +209,23 @@ def main() -> None:
         "sungai-pauh": find_geuchik("Gampong Sungaipauh"),
     }
 
-    # Titik Geuchik sekitar dari PEMERINTAHAN_PT_50K agar batas Voronoi mengikuti tetangga nyata BIG
-    neighbor_pts = {
-        "baro-langsa-lama": find_geuchik("Baro Langsa Lama"),
-        "pondok-kelapa": find_geuchik("Pondok Kelapa"),
-        "peukan-langsa": find_geuchik("Peukan Langsa"),
-        "matang-seulimeng": find_geuchik("Matangseulimeng"),
-        "kuala-langsa": find_geuchik("Kuala Langsa"),
-        "timbang-langsa": find_geuchik("Timbang Langsa"),
-    }
-
-    # Poligon kecamatan nyata dari ADMINISTRASIKECAMATAN_AR_50K BIG 50K
-    kec_langsa_barat_ring = kec_shp[5]["rings"][0][:-1]   # Kec[5] = LANGSA BARAT (area daratan utama)
-    kec_langsa_lama_ring = kec_shp[10]["rings"][0][:-1]   # Kec[10] = LANGSALAMA
-
-    lama_voronoi_seeds = {
-        "pondok-keumuning": pts["pondok-keumuning"],
-        "pondok-pabrik": pts["pondok-pabrik"],
-        "sidodadi": pts["sidodadi"],
-        "sidorejo": pts["sidorejo"],
-        "baro-langsa-lama": neighbor_pts["baro-langsa-lama"],
-        "pondok-kelapa": neighbor_pts["pondok-kelapa"],
-        "peukan-langsa": neighbor_pts["peukan-langsa"],
-    }
-
-    barat_voronoi_seeds = {
-        "sungai-pauh": pts["sungai-pauh"],
-        "matang-seulimeng": neighbor_pts["matang-seulimeng"],
-        "kuala-langsa": neighbor_pts["kuala-langsa"],
-        "timbang-langsa": neighbor_pts["timbang-langsa"],
-        "peukan-langsa": neighbor_pts["peukan-langsa"],
-    }
-
-    def voronoi_cell(slug: str, seeds: dict[str, tuple[float, float]], base_poly: list[tuple[float, float]]) -> list[list[float]]:
-        ax, ay = seeds[slug]
-        poly = list(base_poly)
-        for other_slug, (bx, by) in seeds.items():
-            if other_slug == slug:
-                continue
-            poly = clip_poly_halfplane(poly, ax, ay, bx, by)
-        return simplify_ring(poly, eps=0.00012, precision=6)
+    # Muat poligon resmi batas desa 2026 dari data/maps/gampong_5_sasaran.geojson (hasil ekstrak BATAS_DESA_2026.gdb)
+    official_geojson_path = ROOT / "data" / "maps" / "gampong_5_sasaran.geojson"
+    official_fc = json.loads(official_geojson_path.read_text(encoding="utf-8"))
+    official_by_slug = {f["properties"]["slug"]: f for f in official_fc["features"]}
 
     gampong_polygons = {}
-    for slug in ("pondok-keumuning", "pondok-pabrik", "sidodadi", "sidorejo"):
-        cell = voronoi_cell(slug, lama_voronoi_seeds, kec_langsa_lama_ring)
-        gampong_polygons[slug] = json.dumps({"type": "Polygon", "coordinates": [cell]}, separators=(",", ":"))
-
-    # Sungai Pauh diklip terhadap poligon Kecamatan Langsa Barat BIG + tetangga (Matang Seulimeng, Kuala Langsa, Peukan Langsa)
-    sp_ring = voronoi_cell("sungai-pauh", barat_voronoi_seeds, kec_langsa_barat_ring)
-    gampong_polygons["sungai-pauh"] = json.dumps({"type": "Polygon", "coordinates": [sp_ring]}, separators=(",", ":"))
-
-    # Simpan juga GeoJSON 5 gampong sasaran ke data/maps/gampong_5_sasaran.geojson
-    geojson_out = {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {"slug": f"gampong-{slug}", "center_lng": pts[slug][0], "center_lat": pts[slug][1]},
-                "geometry": json.loads(gampong_polygons[slug]),
-            }
-            for slug in ("sidodadi", "sidorejo", "pondok-pabrik", "pondok-keumuning", "sungai-pauh")
-        ],
-    }
-    (ROOT / "data" / "maps" / "gampong_5_sasaran.geojson").write_text(
-        json.dumps(geojson_out, indent=2), encoding="utf-8"
-    )
+    gampong_meta = {}
+    for key, full_slug in [
+        ("sidodadi", "gampong-sidodadi"),
+        ("sidorejo", "gampong-sidorejo"),
+        ("pondok-pabrik", "gampong-pondok-pabrik"),
+        ("pondok-keumuning", "gampong-pondok-keumuning"),
+        ("sungai-pauh", "gampong-sungai-pauh"),
+    ]:
+        feat = official_by_slug[full_slug]
+        gampong_polygons[key] = json.dumps(feat["geometry"], separators=(",", ":"))
+        gampong_meta[key] = feat["properties"]
 
     # Ekstrak Fitur Referensi BIG 50K di dalam STUDY_BBOX
     kec_features = []
@@ -376,21 +328,21 @@ def main() -> None:
     ]
 
     gampong_defs = [
-        ("117404", "1174042001", "gampong-sidodadi", "Gampong Sidodadi", "Titik Kumpul & Permukiman",
+        ("117404", gampong_meta["sidodadi"]["kode_gampong"], "gampong-sidodadi", "Gampong Sidodadi", "Titik Kumpul & Permukiman",
          "Gampong sasaran di Kecamatan Langsa Lama yang ditetapkan sebagai Titik Kumpul Evakuasi utama bencana banjir karena akses jalan kolektor yang baik dan elevasi relatif aman.",
-         pts["sidodadi"][1], pts["sidodadi"][0], gampong_polygons["sidodadi"], 1),
-        ("117404", "1174042002", "gampong-sidorejo", "Gampong Sidorejo", "Permukiman & Potensi Desa",
+         gampong_meta["sidodadi"]["center_lat"], gampong_meta["sidodadi"]["center_lng"], gampong_polygons["sidodadi"], 1),
+        ("117404", gampong_meta["sidorejo"]["kode_gampong"], "gampong-sidorejo", "Gampong Sidorejo", "Permukiman & Potensi Desa",
          "Gampong sasaran di Kecamatan Langsa Lama dengan kepadatan permukiman menengah, potensi UMKM pangan, serta jaringan drainase yang terhubung ke koridor evakuasi Sidodadi.",
-         pts["sidorejo"][1], pts["sidorejo"][0], gampong_polygons["sidorejo"], 0),
-        ("117404", "1174042003", "gampong-pondok-pabrik", "Gampong Pondok Pabrik", "Infrastruktur & Tata Ruang",
+         gampong_meta["sidorejo"]["center_lat"], gampong_meta["sidorejo"]["center_lng"], gampong_polygons["sidorejo"], 0),
+        ("117404", gampong_meta["pondok-pabrik"]["kode_gampong"], "gampong-pondok-pabrik", "Gampong Pondok Pabrik", "Infrastruktur & Tata Ruang",
          "Gampong sasaran di Kecamatan Langsa Lama dengan aktivitas permukiman padat, fasilitas pendidikan/layanan, dan kebutuhan penataan drainase perkotaan.",
-         pts["pondok-pabrik"][1], pts["pondok-pabrik"][0], gampong_polygons["pondok-pabrik"], 0),
-        ("117404", "1174042004", "gampong-pondok-keumuning", "Gampong Pondok Keumuning", "Lingkungan & SDA",
+         gampong_meta["pondok-pabrik"]["center_lat"], gampong_meta["pondok-pabrik"]["center_lng"], gampong_polygons["pondok-pabrik"], 0),
+        ("117404", gampong_meta["pondok-keumuning"]["kode_gampong"], "gampong-pondok-keumuning", "Gampong Pondok Keumuning", "Lingkungan & SDA",
          "Gampong sasaran di bagian barat Kecamatan Langsa Lama yang memiliki kawasan hijau, potensi pertanian/perkebunan, serta zona pemantauan kualitas air dan genangan.",
-         pts["pondok-keumuning"][1], pts["pondok-keumuning"][0], gampong_polygons["pondok-keumuning"], 0),
-        ("117402", "1174022003", "gampong-sungai-pauh", "Gampong Sungai Pauh (Area Matang Seulimeng & Kuala Langsa)", "Pesisir, Abrasi & Banjir Rob",
+         gampong_meta["pondok-keumuning"]["center_lat"], gampong_meta["pondok-keumuning"]["center_lng"], gampong_polygons["pondok-keumuning"], 0),
+        ("117402", gampong_meta["sungai-pauh"]["kode_gampong"], "gampong-sungai-pauh", "Gampong Sungai Pauh (Area Matang Seulimeng & Kuala Langsa)", "Pesisir, Abrasi & Banjir Rob",
          "Fokus area perumahan Gampong Sungai Pauh di dekat Matang Seulimeng dan koridor menuju Kuala Langsa yang rentan terhadap pasang rob, genangan banjir, dan abrasi pesisir.",
-         pts["sungai-pauh"][1], pts["sungai-pauh"][0], gampong_polygons["sungai-pauh"], 0),
+         gampong_meta["sungai-pauh"]["center_lat"], gampong_meta["sungai-pauh"]["center_lng"], gampong_polygons["sungai-pauh"], 0),
     ]
 
     selects = []
@@ -407,14 +359,14 @@ def main() -> None:
 
     # Seed Statistik Bulanan (Mei 2026 -> tahun=2026, bulan=5) & tahunan fallback
     up_sql.extend([
-        "-- Statistik Utama Rekap Mei 2026 (tahun=2026, bulan=5)",
+        "-- Statistik Utama Rekap Mei 2026 (luas wilayah resmi dari BATAS_DESA_2026.gdb)",
         "INSERT INTO gampong_statistics (gampong_id, tahun, bulan, luas_wilayah_km2, jumlah_penduduk, kepala_keluarga, garis_pantai_km, ekosistem_mangrove_ha, sumber_data)",
-        "SELECT g.id, 2026, 5, v.luas, v.penduduk, v.kk, v.pantai, v.mangrove, 'Survei Lapangan PKM & BIG Mei 2026' FROM (",
-        "    SELECT 'gampong-sidodadi' AS slug, 3.85 AS luas, 4120 AS penduduk, 1045 AS kk, 0.00 AS pantai, 6.50 AS mangrove",
-        "    UNION ALL SELECT 'gampong-sidorejo', 2.95, 3680, 920, 0.00, 4.20",
-        "    UNION ALL SELECT 'gampong-pondok-pabrik', 3.40, 4590, 1140, 0.00, 5.00",
-        "    UNION ALL SELECT 'gampong-pondok-keumuning', 5.20, 2940, 745, 0.00, 14.80",
-        "    UNION ALL SELECT 'gampong-sungai-pauh', 4.65, 5180, 1295, 3.80, 74.50",
+        "SELECT g.id, 2026, 5, v.luas, v.penduduk, v.kk, v.pantai, v.mangrove, 'Survei Lapangan PKM & BATAS_DESA_2026' FROM (",
+        f"    SELECT 'gampong-sidodadi' AS slug, {gampong_meta['sidodadi']['luas_wilayah_km2']:.2f} AS luas, 4120 AS penduduk, 1045 AS kk, 0.00 AS pantai, 6.50 AS mangrove",
+        f"    UNION ALL SELECT 'gampong-sidorejo', {gampong_meta['sidorejo']['luas_wilayah_km2']:.2f}, 3680, 920, 0.00, 4.20",
+        f"    UNION ALL SELECT 'gampong-pondok-pabrik', {gampong_meta['pondok-pabrik']['luas_wilayah_km2']:.2f}, 4590, 1140, 0.00, 5.00",
+        f"    UNION ALL SELECT 'gampong-pondok-keumuning', {gampong_meta['pondok-keumuning']['luas_wilayah_km2']:.2f}, 2940, 745, 0.00, 14.80",
+        f"    UNION ALL SELECT 'gampong-sungai-pauh', {gampong_meta['sungai-pauh']['luas_wilayah_km2']:.2f}, 5180, 1295, 3.80, 74.50",
         ") v JOIN gampong g ON g.slug = v.slug;",
         "",
         "-- Skor SDGs Rekap Mei 2026 (lengkap 6 tujuan untuk seluruh 5 gampong sasaran)",

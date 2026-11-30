@@ -11,3 +11,7 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+
+# Large raw GIS archives / FileGeodatabase (extract only needed GeoJSON into repo)
+*.rar
+*.gdb/
