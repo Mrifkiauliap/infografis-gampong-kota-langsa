@@ -7,8 +7,6 @@ services:
       MARIADB_USER: ${DB_USER:-langsa_user}
       MARIADB_PASSWORD: ${DB_PASSWORD:-langsa_pass}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_pass_change_me}
-    ports:
-      - "${DB_PORT:-3306}:3306"
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -44,8 +42,6 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-AdminLangsa2026!}
     volumes:
       - backend_uploads:/app/storage/uploads
-    ports:
-      - "${API_PORT:-8080}:8080"
 
   web:
     build:
@@ -54,8 +50,6 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-    ports:
-      - "${WEB_PORT:-80}:80"
 
   cloudflared:
     image: cloudflare/cloudflared:latest

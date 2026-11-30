@@ -154,11 +154,11 @@ Untuk menjaga performa sekaligus kesederhanaan tanpa PostGIS:
 ## 7. Strategi Deployment & Jalur Darurat cPanel
 
 ### Skenario A — VPS / Docker + Cloudflare Tunnel [Utama]
-File `docker/compose.yml` menjalankan 4 layanan terintegrasi:
+File `docker/compose.yml` menjalankan 4 layanan terintegrasi di jaringan internal Docker (tanpa mengekspos port `80`, `8080`, maupun `3306` ke host):
 - `db`: MariaDB 10.11 (`utf8mb4_unicode_ci`, tanpa mount `initdb.d` agar migrasi dikontrol penuh oleh `api` lewat `AUTO_MIGRATE=true`).
-- `api`: Binary Go API (`:8080`) dengan volume `backend_uploads` dan auto-bootstrap admin awal (`BOOTSTRAP_ADMIN_*`).
-- `web`: Nginx (`:80`) melayani static build `apps/frontend` (`/`) dan reverse proxy `/api/` ke `http://api:8080/api/` (limit upload `15m`).
-- `cloudflared`: Cloudflare Tunnel (`cloudflare/cloudflared:latest`) memakai `CLOUDFLARE_TUNNEL_TOKEN` dari `docker/.env`; arahkan Public Hostname di dashboard Cloudflare Zero Trust ke `http://web:80`.
+- `api`: Binary Go API (internal `:8080`) dengan volume `backend_uploads` dan auto-bootstrap admin awal (`BOOTSTRAP_ADMIN_*`).
+- `web`: Nginx (internal `:80`) melayani static build `apps/frontend` (`/`) dan reverse proxy `/api/` ke `http://api:8080/api/` (limit upload `15m`).
+- `cloudflared`: Cloudflare Tunnel (`cloudflare/cloudflared:latest`) memakai `CLOUDFLARE_TUNNEL_TOKEN` dari file env Docker; arahkan Public Hostname di dashboard Cloudflare Zero Trust ke `http://web:80`.
 
 ### Skenario B — Migrasi Darurat ke cPanel Shared Hosting (PHP Only)
 Jika kebijakan kampus mewajibkan hosting di cPanel tanpa akses Docker/binary:
