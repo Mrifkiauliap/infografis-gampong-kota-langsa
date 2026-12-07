@@ -164,6 +164,7 @@ Melakukan rotasi token: memvalidasi `refresh_token`, mencabut token lama di data
 | Method | Endpoint | Permission | Keterangan |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/auth/me` | Terautentikasi | Profil user aktif, `role`, dan array `permissions` terbaru dari DB |
+| `PUT` | `/api/v1/auth/me` | Terautentikasi | Perbarui `name` & `email` akun sendiri (`409` jika email sudah dipakai akun lain) |
 | `PUT` | `/api/v1/auth/password` | Terautentikasi | Ubah password akun sendiri, membatalkan seluruh access & refresh token aktif |
 | `POST` | `/api/v1/auth/logout` | Terautentikasi | Mencabut langsung access token aktif (`jti`) + refresh token sesi terkait; body opsional `{ "refresh_token": "...", "all_devices": false }` |
 
@@ -176,7 +177,12 @@ Seluruh endpoint di bagian ini mewajibkan permission `map:read`. Jika pengguna *
 ### 3.1 Bootstrap Awal Aplikasi
 `GET /api/v1/bootstrap`
 
-Mengembalikan `available_years`, `default_year`, `available_periods` (`[{ "tahun", "bulan" }]`), `kecamatan`, dan `layer_categories` beserta `layers` aktif.
+Mengembalikan `available_years`, `default_year`, `available_periods` (`[{ "tahun", "bulan" }]`), `kecamatan`, dan `layer_categories` flat beserta `parent_id`, `icon_key`, `description`, `sort_order`, serta daftar `layers` aktif (mencakup `geometry_type`, `description`, dan `default_attributes`). Frontend menyusun pohon hierarki legenda dari field `parent_id`.
+
+### 3.1.1 Daftar Kategori & Sub-Kategori Indikator
+`GET /api/v1/layer-categories` *(Publik — bebas login untuk viewer)*
+
+Mengembalikan array datar seluruh kategori/sub-kategori (`id`, `parent_id`, `slug`, `nama`, `icon_key`, `description`, `sort_order`) berurutan.
 
 ### 3.2 Daftar & Pencarian Gampong
 `GET /api/v1/gampong`
@@ -265,9 +271,7 @@ Jika `tahun` / `bulan` tidak dikirim, backend menggunakan periode terbaru yang t
 ### 3.5 Fitur Geospasial per Lapisan Peta
 `GET /api/v1/layers/{layerSlug}/features`
 
-Mengembalikan `FeatureCollection` GeoJSON fitur pada lapisan tersebut. Konvensi `properties` untuk fitur peta Indonesia:
-- Titik pantau (`Point`): `kedalaman_cm` (angka identifikasi kedalaman air/banjir), `level_bahaya` (`Rendah` | `Sedang` | `Tinggi` | `Sangat Tinggi`), `status`, `domain` (`potensi-desa` | `kebencanaan` | `lingkungan-sda` | `sisfor` | `infrastruktur`), `media_id`, `parameter` (`[{ "label", "nilai" }]`), `rekomendasi`.
-- Kotak abrasi (`Polygon` hasil drag kotak Admin di layer `risiko-abrasi`): `draw_mode: "rectangle"`, `tingkat_abrasi`, `periode_bulan` (`YYYY-MM`).
+Mengembalikan `{ "layer": { "slug", "nama", "color_hex", "icon_key" }, "feature_collection": FeatureCollection }` yang berisi GeoJSON fitur (`Point`, `LineString`, `Polygon`, `MultiPolygon`) pada lapisan tersebut. Setiap fitur membawa `properties` (`id`, `nama`, `deskripsi`, `gampong_slug`, `recorded_at`, dan objek `attributes` berisi field kustom seperti `kedalaman_cm`, `level_bahaya`, `jenis_mangrove`, `panjang_meter`, `rekomendasi`, dll.).
 
 ### 3.6 Akses File Media Terautentikasi
 `GET /api/v1/media/{mediaId}/file`
@@ -291,17 +295,20 @@ Mengembalikan binary gambar setelah validasi Bearer token dan permission `map:re
 | `POST` | `/api/v1/gampong/{id}/media` | `gampong:write` | Upload foto galeri (`multipart/form-data`, <= 5 MB) |
 | `DELETE` | `/api/v1/media/{mediaId}` | `gampong:write` | Hapus foto dari DB dan storage |
 
-### 4.2 Manajemen Lapisan & Fitur Peta
+### 4.2 Manajemen Hierarki Kategori, Indikator Kustom & Fitur Spasial
 
 | Method | Endpoint | Permission | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/layers` | `layers:manage` atau `features:write` | Daftar seluruh layer termasuk yang `is_active = false` |
-| `GET` | `/api/v1/layers/{id}/features` | `layers:manage` atau `features:write` | Daftar fitur tabular di dalam layer tertentu (untuk panel manajemen admin) |
-| `POST` | `/api/v1/layers` | `layers:manage` | Tambah layer peta baru |
-| `PUT` | `/api/v1/layers/{id}` | `layers:manage` | Ubah nama, warna, ikon, status aktif, atau urutan layer |
-| `DELETE` | `/api/v1/layers/{id}` | `layers:manage` | Hapus layer |
-| `POST` | `/api/v1/features` | `features:write` | Tambah 1 titik/kotak abrasi/poligon fitur peta |
-| `PUT` | `/api/v1/features/{id}` | `features:write` | Edit fitur peta |
+| `POST` | `/api/v1/layer-categories` | `layers:manage` | Buat kategori utama atau sub-kategori (`parent_id`) |
+| `PUT` | `/api/v1/layer-categories/{id}` | `layers:manage` | Update kategori (termasuk validasi anti-siklus `parent_id`) |
+| `DELETE` | `/api/v1/layer-categories/{id}` | `layers:manage` | Hapus kategori (`409 Conflict` jika masih punya sub-kategori atau indikator) |
+| `GET` | `/api/v1/layers` | `layers:manage` atau `features:write` | Daftar seluruh layer beserta `description` & `default_attributes` |
+| `GET` | `/api/v1/layers/{id}/features` | `layers:manage` atau `features:write` | Daftar fitur tabular (`AdminFeatureRecord`) di dalam layer tertentu |
+| `POST` | `/api/v1/layers` | `layers:manage` | Buat indikator spasial kustom (`geometry_type`: `polygon`/`point`/`line`/`mixed`, `default_attributes`, warna) |
+| `PUT` | `/api/v1/layers/{id}` | `layers:manage` | Ubah nama, kategori, tipe geometri, template atribut kustom, warna, status aktif |
+| `DELETE` | `/api/v1/layers/{id}` | `layers:manage` | Hapus indikator |
+| `POST` | `/api/v1/features` | `features:write` | Tambah fitur `Point` (pinpoint), `LineString` (jalan/drainase), atau `Polygon` (mangrove/abrasi) |
+| `PUT` | `/api/v1/features/{id}` | `features:write` | Edit geometri/atribut fitur peta |
 | `DELETE` | `/api/v1/features/{id}` | `features:write` | Hapus fitur peta |
 | `POST` | `/api/v1/layers/{id}/import-geojson` | `imports:run` | Upload `.geojson` (`FeatureCollection` via multipart `file` atau body JSON; opsional `?replace=true`) |
 

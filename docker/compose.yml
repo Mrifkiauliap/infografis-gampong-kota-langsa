@@ -44,6 +44,8 @@ services:
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Admin FST}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin.fst@unsam.ac.id}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-AdminLangsa2026!}
+      SEED_ROLE_ACCOUNTS: ${SEED_ROLE_ACCOUNTS:-false}
+      BOOTSTRAP_STAFF_PASSWORD: ${BOOTSTRAP_STAFF_PASSWORD:-}
     volumes:
       - backend_uploads:/app/storage/uploads
 

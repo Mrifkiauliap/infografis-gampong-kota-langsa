@@ -71,6 +71,7 @@ func NewRouter(cfg config.Config, db *sql.DB, authRepo auth.Repository) http.Han
 			r.Use(middleware.AuthJWT(cfg.JWTSecret, authRepo))
 
 			r.Get("/auth/me", authHandler.Me)
+			r.Put("/auth/me", authHandler.UpdateProfile)
 			r.Put("/auth/password", authHandler.ChangePassword)
 			r.Post("/auth/logout", authHandler.Logout)
 

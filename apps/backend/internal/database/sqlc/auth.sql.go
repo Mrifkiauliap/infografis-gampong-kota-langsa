@@ -11,6 +11,24 @@ import (
 	"time"
 )
 
+const countOtherUsersByEmail = `-- name: CountOtherUsersByEmail :one
+SELECT COUNT(*) AS total
+FROM users
+WHERE email = ? AND id <> ?
+`
+
+type CountOtherUsersByEmailParams struct {
+	Email string `json:"email"`
+	ID    uint64 `json:"id"`
+}
+
+func (q *Queries) CountOtherUsersByEmail(ctx context.Context, arg CountOtherUsersByEmailParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOtherUsersByEmail, arg.Email, arg.ID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) AS total
 FROM users
@@ -340,6 +358,23 @@ type SetUserTokenInvalidBeforeParams struct {
 
 func (q *Queries) SetUserTokenInvalidBefore(ctx context.Context, arg SetUserTokenInvalidBeforeParams) error {
 	_, err := q.db.ExecContext(ctx, setUserTokenInvalidBefore, arg.TokenInvalidBefore, arg.ID)
+	return err
+}
+
+const updateOwnProfile = `-- name: UpdateOwnProfile :exec
+UPDATE users
+SET name = ?, email = ?, updated_at = UTC_TIMESTAMP()
+WHERE id = ?
+`
+
+type UpdateOwnProfileParams struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	ID    uint64 `json:"id"`
+}
+
+func (q *Queries) UpdateOwnProfile(ctx context.Context, arg UpdateOwnProfileParams) error {
+	_, err := q.db.ExecContext(ctx, updateOwnProfile, arg.Name, arg.Email, arg.ID)
 	return err
 }
 

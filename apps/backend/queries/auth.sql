@@ -37,6 +37,16 @@ UPDATE users
 SET password_hash = ?, updated_at = UTC_TIMESTAMP()
 WHERE id = ?;
 
+-- name: CountOtherUsersByEmail :one
+SELECT COUNT(*) AS total
+FROM users
+WHERE email = ? AND id <> ?;
+
+-- name: UpdateOwnProfile :exec
+UPDATE users
+SET name = ?, email = ?, updated_at = UTC_TIMESTAMP()
+WHERE id = ?;
+
 -- name: SetUserTokenInvalidBefore :exec
 UPDATE users
 SET token_invalid_before = ?

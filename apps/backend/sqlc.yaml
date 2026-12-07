@@ -6,6 +6,7 @@ sql:
       - "migrations/0001_init.up.sql"
       - "migrations/0003_token_revocation.up.sql"
       - "migrations/0004_domain_extensions.up.sql"
+      - "migrations/0006_hierarchical_indicators.up.sql"
     gen:
       go:
         package: "db"

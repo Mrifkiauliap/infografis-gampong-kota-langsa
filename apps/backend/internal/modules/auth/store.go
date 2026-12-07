@@ -18,6 +18,8 @@ var (
 	ErrRefreshTokenNotFound = errors.New("refresh token not found")
 	// ErrRefreshTokenRevoked indicates that the refresh token was already revoked or rotated.
 	ErrRefreshTokenRevoked = errors.New("refresh token already revoked")
+	// ErrEmailAlreadyUsed indicates another account already owns the requested email address.
+	ErrEmailAlreadyUsed = errors.New("email already used")
 )
 
 // UserCredentials holds stored login data for password verification.
@@ -42,6 +44,7 @@ type Repository interface {
 	LoadAuthUser(ctx context.Context, userID int64) (middleware.AuthUser, error)
 	IsAccessTokenRevoked(ctx context.Context, jti string) (bool, error)
 	UpdateLastLogin(ctx context.Context, userID int64, at time.Time) error
+	UpdateProfile(ctx context.Context, userID int64, name, email string) (middleware.AuthUser, error)
 	UpdatePasswordHash(ctx context.Context, userID int64, hash string) error
 	GetPasswordHash(ctx context.Context, userID int64) (string, error)
 
@@ -146,6 +149,30 @@ func (s *MySQLStore) UpdateLastLogin(ctx context.Context, userID int64, at time.
 		LastLoginAt: sql.NullTime{Time: at.UTC(), Valid: true},
 		ID:          uint64(userID),
 	})
+}
+
+// UpdateProfile updates name and email for userID after checking email uniqueness.
+func (s *MySQLStore) UpdateProfile(ctx context.Context, userID int64, name, email string) (middleware.AuthUser, error) {
+	conflicts, err := s.q.CountOtherUsersByEmail(ctx, db.CountOtherUsersByEmailParams{
+		Email: email,
+		ID:    uint64(userID),
+	})
+	if err != nil {
+		return middleware.AuthUser{}, fmt.Errorf("check email conflict: %w", err)
+	}
+	if conflicts > 0 {
+		return middleware.AuthUser{}, ErrEmailAlreadyUsed
+	}
+
+	if err := s.q.UpdateOwnProfile(ctx, db.UpdateOwnProfileParams{
+		Name:  name,
+		Email: email,
+		ID:    uint64(userID),
+	}); err != nil {
+		return middleware.AuthUser{}, fmt.Errorf("update own profile: %w", err)
+	}
+
+	return s.LoadAuthUser(ctx, userID)
 }
 
 // GetPasswordHash returns the stored bcrypt password hash for userID.
@@ -320,6 +347,62 @@ func EnsureBootstrapAdmin(ctx context.Context, conn *sql.DB, name, email, passwo
 		IsActive:     true,
 	}); err != nil {
 		return fmt.Errorf("insert bootstrap admin: %w", err)
+	}
+	return nil
+}
+
+type roleSeedAccount struct {
+	RoleSlug string
+	Name     string
+	Email    string
+}
+
+// EnsureBootstrapRoleAccounts idempotently seeds default government/field role accounts when enabled.
+// Existing accounts (matched by email) are never overwritten.
+func EnsureBootstrapRoleAccounts(ctx context.Context, conn *sql.DB, enabled bool, defaultPassword string) error {
+	if !enabled || defaultPassword == "" {
+		return nil
+	}
+
+	seeds := []roleSeedAccount{
+		{RoleSlug: "staff-pemerintah", Name: "Staf Pemerintah Kota", Email: "staf.pemko@langsakota.go.id"},
+		{RoleSlug: "petugas", Name: "Petugas Lapangan", Email: "petugas@langsakota.go.id"},
+		{RoleSlug: "perangkat-gampong", Name: "Perangkat Gampong", Email: "gampong@langsakota.go.id"},
+		{RoleSlug: "viewer", Name: "Peninjau Publik Terdaftar", Email: "peninjau@langsakota.go.id"},
+	}
+
+	q := db.New(conn)
+	for _, s := range seeds {
+		_, err := q.FindAuthUserByEmail(ctx, s.Email)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("check seed account %s: %w", s.Email, err)
+		}
+
+		roleID, err := q.GetRoleIDBySlug(ctx, s.RoleSlug)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			return fmt.Errorf("lookup role %s: %w", s.RoleSlug, err)
+		}
+
+		hash, err := bcrypt.GenerateFromPassword([]byte(defaultPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return fmt.Errorf("hash password for %s: %w", s.Email, err)
+		}
+
+		if _, err := q.InsertUser(ctx, db.InsertUserParams{
+			RoleID:       roleID,
+			Name:         s.Name,
+			Email:        s.Email,
+			PasswordHash: string(hash),
+			IsActive:     true,
+		}); err != nil {
+			return fmt.Errorf("insert seed account %s: %w", s.Email, err)
+		}
 	}
 	return nil
 }

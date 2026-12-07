@@ -18,7 +18,7 @@ apps/backend/
 │   ├── server/                     # Central chi router
 │   └── modules/
 │       ├── health/                 # Health check & status koneksi DB
-│       ├── auth/                   # Login, refresh rotation, /auth/me, ganti password, logout (pencabutan JTI + sesi)
+│       ├── auth/                   # Login, refresh rotation, GET/PUT /auth/me, ganti password, logout (pencabutan JTI + sesi)
 │       ├── rbac/                   # Manajemen role & permission dinamis
 │       ├── users/                  # Manajemen akun pengguna
 │       ├── gampong/                # Bootstrap, profil gampong, boundaries, statistik, SDGs, indikator
@@ -36,7 +36,7 @@ apps/backend/
    ```bash
    cp .env.example .env
    ```
-2. Pastikan MySQL/MariaDB berjalan. Saat startup (`AUTO_MIGRATE=true`), server otomatis membuat database jika belum ada, menjalankan migrasi `migrations/*.up.sql`, dan membuat akun admin awal dari `BOOTSTRAP_ADMIN_*`.
+2. Pastikan MySQL/MariaDB berjalan. Saat startup (`AUTO_MIGRATE=true`), server otomatis membuat database jika belum ada, menjalankan migrasi `migrations/*.up.sql` (`0001..0008`), dan membuat akun admin awal dari `BOOTSTRAP_ADMIN_*`. Jika `SEED_ROLE_ACCOUNTS=true`, sistem juga menambahkan akun peran awal (`staf.pemko@langsakota.go.id`, `petugas@langsakota.go.id`, `gampong@langsakota.go.id`, `peninjau@langsakota.go.id`) memakai `BOOTSTRAP_STAFF_PASSWORD` secara idempoten.
 3. Jika mengubah query di `queries/*.sql`, generate ulang kode `sqlc`:
    ```bash
    sqlc generate

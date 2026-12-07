@@ -29,6 +29,8 @@ type Config struct {
 	BootstrapAdminName   string
 	BootstrapAdminEmail  string
 	BootstrapAdminPass   string
+	BootstrapStaffPass   string
+	SeedRoleAccounts     bool
 	AutoMigrate          bool
 }
 
@@ -57,6 +59,7 @@ func Load() (Config, error) {
 	jwtSecret := os.Getenv("JWT_SECRET")
 	refreshSecret := getEnv("JWT_REFRESH_SECRET", jwtSecret)
 
+	bootstrapAdminPass := os.Getenv("BOOTSTRAP_ADMIN_PASSWORD")
 	cfg := Config{
 		AppEnv:               appEnv,
 		AppDebug:             appDebug,
@@ -74,7 +77,9 @@ func Load() (Config, error) {
 		CORSAllowedOrigins:   splitCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173")),
 		BootstrapAdminName:   os.Getenv("BOOTSTRAP_ADMIN_NAME"),
 		BootstrapAdminEmail:  os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
-		BootstrapAdminPass:   os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
+		BootstrapAdminPass:   bootstrapAdminPass,
+		BootstrapStaffPass:   getEnv("BOOTSTRAP_STAFF_PASSWORD", bootstrapAdminPass),
+		SeedRoleAccounts:     getEnvBool("SEED_ROLE_ACCOUNTS", appEnv != "production"),
 		AutoMigrate:          getEnvBool("AUTO_MIGRATE", true),
 	}
 

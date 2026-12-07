@@ -322,28 +322,33 @@ Menyimpan rencana pembangunan infrastruktur dan tata ruang masa depan per gampon
 
 ---
 
-### 3.14 `map_layer_categories` (Grup Lapisan Peta)
+### 3.14 `map_layer_categories` (Hierarki Kategori & Sub-Kategori Lapisan Peta)
 
 | Kolom | Tipe | Constraint | Keterangan |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | PK, AI | ID kategori |
+| `parent_id` | `BIGINT UNSIGNED` | FK -> `map_layer_categories.id` ON DELETE SET NULL, NULL | Kategori induk untuk susunan hierarki legenda (`0006`) |
 | `slug` | `VARCHAR(80)` | NOT NULL, UNIQUE | Identifier kategori |
-| `nama` | `VARCHAR(120)` | NOT NULL | Nama kategori di sidebar |
+| `nama` | `VARCHAR(120)` | NOT NULL | Nama kategori / sub-kategori di sidebar |
+| `icon_key` | `VARCHAR(60)` | NOT NULL, DEFAULT `'folder'` | Key ikon untuk header grup |
+| `description` | `TEXT` | NULL | Deskripsi ringkas grup indikator |
 | `sort_order` | `INT` | NOT NULL, DEFAULT `0` | Urutan tampil |
 
 ---
 
-### 3.13 `map_layers` (Lapisan Peta Tematik)
+### 3.15 `map_layers` (Lapisan & Indikator Spasial Kustom)
 
 | Kolom | Tipe | Constraint | Keterangan |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` | PK, AI | ID layer |
-| `category_id` | `BIGINT UNSIGNED` | FK -> `map_layer_categories.id` | Grup kategori |
+| `category_id` | `BIGINT UNSIGNED` | FK -> `map_layer_categories.id` | Grup kategori / sub-kategori |
 | `slug` | `VARCHAR(100)` | NOT NULL, UNIQUE | Identifier layer |
 | `nama` | `VARCHAR(150)` | NOT NULL | Label checkbox layer |
-| `geometry_type` | `VARCHAR(20)` | NOT NULL | `polygon`, `line`, `point`, atau `mixed` |
+| `geometry_type` | `VARCHAR(20)` | NOT NULL | Jenis geometri indikator (`polygon`, `line`, `point`, atau `mixed`) |
 | `color_hex` | `VARCHAR(7)` | NOT NULL | Warna default layer di peta & legend |
 | `icon_key` | `VARCHAR(60)` | NULL | Key ikon untuk pin/legend |
+| `description` | `TEXT` | NULL | Deskripsi kegunaan indikator (`0006`) |
+| `default_attributes_json` | `LONGTEXT` | NULL | Template JSON daftar kolom atribut kustom (`[{ "key", "label", "unit", "type" }]`) untuk form Studio Digitasi (`0006`) |
 | `default_visible` | `TINYINT(1)` | NOT NULL, DEFAULT `0` | Aktif saat peta pertama dibuka |
 | `sort_order` | `INT` | NOT NULL, DEFAULT `0` | Urutan di dalam kategori |
 | `is_active` | `TINYINT(1)` | NOT NULL, DEFAULT `1` | Status aktif layer |
@@ -400,13 +405,15 @@ Menyimpan rencana pembangunan infrastruktur dan tata ruang masa depan per gampon
 
 Saat startup (`AUTO_MIGRATE=true`), `database.RunMigrations` membuat tabel internal `schema_migrations (version, applied_at)` untuk mencatat file `*.up.sql` yang sudah diterapkan. File `0002_seed.down.sql` disusun dalam urutan *reverse foreign key* agar perintah `go run ./cmd/api --reset-db` (non-production) dapat melakukan reset bersih tanpa error constraint FK.
 
-Data seed awal (`0002_seed.up.sql` & `0005_target_5_gampong_seed.up.sql`):
+Data seed awal (`0002_seed.up.sql`, `0005_target_5_gampong_seed.up.sql`, `0007_seed_hierarchical_indicators.up.sql`, & `0008_seed_government_roles.up.sql`):
 1. Master `permissions` (11 izin sesuai daftar di `docs/backend/contract.md`, termasuk `evacuation:write` & `infrastructure:write`).
-2. Role awal `roles` (`admin` dengan `is_system=1`, `operator`, `viewer`) beserta mapping `role_permissions` default.
-3. 1 akun `admin` awal pada `users` dibuat otomatis oleh `EnsureBootstrapAdmin` dari env `BOOTSTRAP_ADMIN_*` jika tabel `users` masih kosong.
+2. Role awal `roles` beserta mapping `role_permissions` (`0002` + `0008`):
+   - `admin` (*Super Admin*, `is_system=1`), `staff-pemerintah` (*Staf Pemerintah Kota*), `petugas` (*Petugas Lapangan*), `perangkat-gampong` (*Perangkat Gampong*), `operator` (*Operator Data*), dan `viewer` (*Viewer*).
+3. 1 akun `admin` awal pada `users` dibuat otomatis oleh `EnsureBootstrapAdmin` dari env `BOOTSTRAP_ADMIN_*` jika tabel `users` masih kosong; bila `SEED_ROLE_ACCOUNTS=true`, `EnsureBootstrapRoleAccounts` ikut menambahkan secara idempoten 4 akun peran awal (`staf.pemko@langsakota.go.id`, `petugas@langsakota.go.id`, `gampong@langsakota.go.id`, `peninjau@langsakota.go.id`) menggunakan `BOOTSTRAP_STAFF_PASSWORD` tanpa menimpa akun eksisting.
 4. Daftar `kecamatan` di Kota Langsa (5 kecamatan dengan kode Kemendagri `117401`–`117405`).
 5. Master `sdg_goals` (6 tujuan SDGs Desa dalam Bahasa Indonesia).
-6. Master `map_layer_categories` & `map_layers` sesuai domain (*Kebencanaan & Abrasi*, *Lingkungan & SDA*, *Kualitas Air*, *Infrastruktur, Tata Ruang & Evakuasi*, *Referensi Geospasial BIG*).
+6. Hierarki kategori (`parent_id`), 4 sub-kategori (`hidrometeorologi-pesisir`, `ekosistem-pesisir-mangrove`, `jaringan-akses-drainase`, `fasilitas-layanan-publik`), serta indikator kustom lengkap (`default_attributes_json`, `polygon`/`point`/`line`) pada `0007_seed_hierarchical_indicators.up.sql`:
+   - `lahan-hijau-pertanian` (`polygon`), `jalur-drainase-primer` (`line`), `koridor-jalan-evakuasi` (`line`), `fasilitas-kesehatan-pendidikan` (`point`), beserta 5 fitur sampel Kota Langsa (`map_features`).
 7. Tepat **5 gampong sasaran PKM** yang diekstrak koordinat Geuchik & konteks wilayahnya dari shapefile BIG `data/maps/KAB_LANGSA`:
    - `Gampong Sidodadi` (`is_evacuation_hub = 1` — **Titik Kumpul Evakuasi**)
    - `Gampong Sidorejo`

@@ -1,43 +1,86 @@
 -- name: ListMapLayerCategories :many
-SELECT id, slug, nama, sort_order
+SELECT id, parent_id, slug, nama, COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description, sort_order
 FROM map_layer_categories
 ORDER BY sort_order ASC, id ASC;
+
+-- name: GetMapLayerCategoryByID :one
+SELECT id, parent_id, slug, nama, COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description, sort_order
+FROM map_layer_categories
+WHERE id = ?
+LIMIT 1;
 
 -- name: MapLayerCategoryExists :one
 SELECT COUNT(*) AS total
 FROM map_layer_categories
 WHERE id = ?;
 
+-- name: InsertMapLayerCategory :execresult
+INSERT INTO map_layer_categories (
+    parent_id, slug, nama, icon_key, description, sort_order
+) VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: UpdateMapLayerCategory :execrows
+UPDATE map_layer_categories
+SET parent_id = ?, slug = ?, nama = ?, icon_key = ?, description = ?, sort_order = ?
+WHERE id = ?;
+
+-- name: DeleteMapLayerCategoryByID :execrows
+DELETE FROM map_layer_categories
+WHERE id = ?;
+
+-- name: CountChildMapLayerCategories :one
+SELECT COUNT(*) AS total
+FROM map_layer_categories
+WHERE parent_id = ?;
+
+-- name: CountMapLayersByCategoryID :one
+SELECT COUNT(*) AS total
+FROM map_layers
+WHERE category_id = ?;
+
 -- name: ListMapLayers :many
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE (CAST(sqlc.arg(active_filter) AS SIGNED) = -1 OR is_active = CAST(sqlc.arg(active_filter) AS SIGNED))
 ORDER BY category_id ASC, sort_order ASC, id ASC;
 
 -- name: GetMapLayerBySlug :one
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE slug = ?
 LIMIT 1;
 
 -- name: GetMapLayerByID :one
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE id = ?
 LIMIT 1;
 
 -- name: InsertMapLayer :execresult
 INSERT INTO map_layers (
-    category_id, slug, nama, geometry_type, color_hex, icon_key, default_visible, sort_order, is_active
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+    category_id, slug, nama, geometry_type, color_hex, icon_key,
+    description, default_attributes_json, default_visible, sort_order, is_active
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateMapLayer :execrows
 UPDATE map_layers
 SET category_id = ?, slug = ?, nama = ?, geometry_type = ?, color_hex = ?,
-    icon_key = ?, default_visible = ?, sort_order = ?, is_active = ?
+    icon_key = ?, description = ?, default_attributes_json = ?,
+    default_visible = ?, sort_order = ?, is_active = ?
 WHERE id = ?;
 
 -- name: DeleteMapLayerByID :execrows

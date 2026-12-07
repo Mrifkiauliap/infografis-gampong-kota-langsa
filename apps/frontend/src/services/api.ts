@@ -1,4 +1,5 @@
 import type {
+  AdminFeatureRecord,
   ApiEnvelope,
   AuthTokenPayload,
   AuthUser,
@@ -10,6 +11,8 @@ import type {
   GeoJSONGeometry,
   IndicatorItem,
   InfrastructurePlan,
+  LayerAttributeTemplate,
+  LayerCategoryItem,
   LayerSummary,
   PermissionGroup,
   RoleSummary,
@@ -164,6 +167,32 @@ export const api = {
     return res.data
   },
 
+  async updateProfile(payload: { name: string; email: string }) {
+    const res = await request<AuthUser>('/auth/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    return res.data
+  },
+
+  async changePassword(payload: { current_password: string; new_password: string }) {
+    await request<null>('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async logoutAllDevices() {
+    try {
+      await request<null>('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ all_devices: true }),
+      })
+    } finally {
+      clearTokens()
+    }
+  },
+
   async logout() {
     const { refreshToken } = getStoredTokens()
     try {
@@ -281,9 +310,76 @@ export const api = {
     await request<null>(`/media/${mediaId}`, { method: 'DELETE' })
   },
 
-  async getLayerFeatures(layerSlug: string) {
-    const res = await request<GeoJSONFeatureCollection>(`/layers/${layerSlug}/features`)
+  async getLayerFeatures(layerSlug: string): Promise<GeoJSONFeatureCollection> {
+    const res = await request<{
+      layer?: { slug: string; nama: string; color_hex: string; icon_key: string }
+      feature_collection?: GeoJSONFeatureCollection
+      features?: GeoJSONFeatureCollection['features']
+      type?: 'FeatureCollection'
+    }>(`/layers/${layerSlug}/features`)
+    const fc = res.data?.feature_collection ?? {
+      type: 'FeatureCollection' as const,
+      features: res.data?.features ?? [],
+    }
+    return {
+      type: 'FeatureCollection',
+      features: (fc.features ?? []).map((feat) => {
+        const rawProps = (feat.properties ?? {}) as Record<string, unknown>
+        const attrs =
+          rawProps.attributes && typeof rawProps.attributes === 'object'
+            ? (rawProps.attributes as Record<string, unknown>)
+            : {}
+        return {
+          ...feat,
+          properties: {
+            ...attrs,
+            ...rawProps,
+          },
+        }
+      }),
+    }
+  },
+
+  async listLayerCategories() {
+    const res = await request<LayerCategoryItem[]>('/layer-categories')
     return res.data
+  },
+
+  async createLayerCategory(payload: {
+    parent_id: number | null
+    nama: string
+    slug?: string
+    icon_key?: string
+    description?: string
+    sort_order?: number
+  }) {
+    const res = await request<LayerCategoryItem>('/layer-categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.data
+  },
+
+  async updateLayerCategory(
+    id: number,
+    payload: {
+      parent_id: number | null
+      nama: string
+      slug?: string
+      icon_key?: string
+      description?: string
+      sort_order?: number
+    },
+  ) {
+    const res = await request<LayerCategoryItem>(`/layer-categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    return res.data
+  },
+
+  async deleteLayerCategory(id: number) {
+    await request<null>(`/layer-categories/${id}`, { method: 'DELETE' })
   },
 
   async listAllLayers() {
@@ -291,23 +387,71 @@ export const api = {
     return res.data
   },
 
+  async createLayer(payload: {
+    category_id: number
+    nama: string
+    slug?: string
+    geometry_type: 'polygon' | 'line' | 'point' | 'mixed'
+    color_hex: string
+    icon_key?: string
+    description?: string
+    default_attributes?: LayerAttributeTemplate[]
+    default_visible?: boolean
+    sort_order?: number
+    is_active?: boolean
+  }) {
+    const res = await request<LayerSummary>('/layers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.data
+  },
+
+  async updateLayer(
+    id: number,
+    payload: {
+      category_id: number
+      nama: string
+      slug?: string
+      geometry_type: 'polygon' | 'line' | 'point' | 'mixed'
+      color_hex: string
+      icon_key?: string
+      description?: string
+      default_attributes?: LayerAttributeTemplate[]
+      default_visible?: boolean
+      sort_order?: number
+      is_active?: boolean
+    },
+  ) {
+    const res = await request<LayerSummary>(`/layers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    return res.data
+  },
+
+  async deleteLayer(id: number) {
+    await request<null>(`/layers/${id}`, { method: 'DELETE' })
+  },
+
+  async importLayerGeoJSON(
+    layerId: number,
+    geojson: Record<string, unknown>,
+    replace = false,
+  ) {
+    const suffix = replace ? '?replace=true' : ''
+    const res = await request<{ imported_count: number; replaced: boolean }>(
+      `/layers/${layerId}/import-geojson${suffix}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(geojson),
+      },
+    )
+    return res.data
+  },
+
   async listLayerFeaturesAdmin(layerId: number) {
-    const res = await request<
-      Array<{
-        id: number
-        layer_id: number
-        gampong_id: number | null
-        gampong_slug: string
-        nama: string
-        deskripsi: string
-        geometry_type: string
-        latitude: number | null
-        longitude: number | null
-        geometry: GeoJSONGeometry
-        properties: Record<string, unknown>
-        recorded_at: string | null
-      }>
-    >(`/layers/${layerId}/features`)
+    const res = await request<AdminFeatureRecord[]>(`/layers/${layerId}/features`)
     return res.data
   },
 

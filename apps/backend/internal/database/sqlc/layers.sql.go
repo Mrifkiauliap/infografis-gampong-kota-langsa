@@ -10,6 +10,32 @@ import (
 	"database/sql"
 )
 
+const countChildMapLayerCategories = `-- name: CountChildMapLayerCategories :one
+SELECT COUNT(*) AS total
+FROM map_layer_categories
+WHERE parent_id = ?
+`
+
+func (q *Queries) CountChildMapLayerCategories(ctx context.Context, parentID sql.NullInt64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countChildMapLayerCategories, parentID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countMapLayersByCategoryID = `-- name: CountMapLayersByCategoryID :one
+SELECT COUNT(*) AS total
+FROM map_layers
+WHERE category_id = ?
+`
+
+func (q *Queries) CountMapLayersByCategoryID(ctx context.Context, categoryID uint64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMapLayersByCategoryID, categoryID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const deleteMapFeatureByID = `-- name: DeleteMapFeatureByID :execrows
 DELETE FROM map_features
 WHERE id = ?
@@ -46,25 +72,43 @@ func (q *Queries) DeleteMapLayerByID(ctx context.Context, id uint64) (int64, err
 	return result.RowsAffected()
 }
 
+const deleteMapLayerCategoryByID = `-- name: DeleteMapLayerCategoryByID :execrows
+DELETE FROM map_layer_categories
+WHERE id = ?
+`
+
+func (q *Queries) DeleteMapLayerCategoryByID(ctx context.Context, id uint64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteMapLayerCategoryByID, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getMapLayerByID = `-- name: GetMapLayerByID :one
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE id = ?
 LIMIT 1
 `
 
 type GetMapLayerByIDRow struct {
-	ID             uint64 `json:"id"`
-	CategoryID     uint64 `json:"category_id"`
-	Slug           string `json:"slug"`
-	Nama           string `json:"nama"`
-	GeometryType   string `json:"geometry_type"`
-	ColorHex       string `json:"color_hex"`
-	IconKey        string `json:"icon_key"`
-	DefaultVisible bool   `json:"default_visible"`
-	SortOrder      int32  `json:"sort_order"`
-	IsActive       bool   `json:"is_active"`
+	ID                    uint64 `json:"id"`
+	CategoryID            uint64 `json:"category_id"`
+	Slug                  string `json:"slug"`
+	Nama                  string `json:"nama"`
+	GeometryType          string `json:"geometry_type"`
+	ColorHex              string `json:"color_hex"`
+	IconKey               string `json:"icon_key"`
+	Description           string `json:"description"`
+	DefaultAttributesJson string `json:"default_attributes_json"`
+	DefaultVisible        bool   `json:"default_visible"`
+	SortOrder             int32  `json:"sort_order"`
+	IsActive              bool   `json:"is_active"`
 }
 
 func (q *Queries) GetMapLayerByID(ctx context.Context, id uint64) (GetMapLayerByIDRow, error) {
@@ -78,6 +122,8 @@ func (q *Queries) GetMapLayerByID(ctx context.Context, id uint64) (GetMapLayerBy
 		&i.GeometryType,
 		&i.ColorHex,
 		&i.IconKey,
+		&i.Description,
+		&i.DefaultAttributesJson,
 		&i.DefaultVisible,
 		&i.SortOrder,
 		&i.IsActive,
@@ -87,23 +133,28 @@ func (q *Queries) GetMapLayerByID(ctx context.Context, id uint64) (GetMapLayerBy
 
 const getMapLayerBySlug = `-- name: GetMapLayerBySlug :one
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE slug = ?
 LIMIT 1
 `
 
 type GetMapLayerBySlugRow struct {
-	ID             uint64 `json:"id"`
-	CategoryID     uint64 `json:"category_id"`
-	Slug           string `json:"slug"`
-	Nama           string `json:"nama"`
-	GeometryType   string `json:"geometry_type"`
-	ColorHex       string `json:"color_hex"`
-	IconKey        string `json:"icon_key"`
-	DefaultVisible bool   `json:"default_visible"`
-	SortOrder      int32  `json:"sort_order"`
-	IsActive       bool   `json:"is_active"`
+	ID                    uint64 `json:"id"`
+	CategoryID            uint64 `json:"category_id"`
+	Slug                  string `json:"slug"`
+	Nama                  string `json:"nama"`
+	GeometryType          string `json:"geometry_type"`
+	ColorHex              string `json:"color_hex"`
+	IconKey               string `json:"icon_key"`
+	Description           string `json:"description"`
+	DefaultAttributesJson string `json:"default_attributes_json"`
+	DefaultVisible        bool   `json:"default_visible"`
+	SortOrder             int32  `json:"sort_order"`
+	IsActive              bool   `json:"is_active"`
 }
 
 func (q *Queries) GetMapLayerBySlug(ctx context.Context, slug string) (GetMapLayerBySlugRow, error) {
@@ -117,9 +168,44 @@ func (q *Queries) GetMapLayerBySlug(ctx context.Context, slug string) (GetMapLay
 		&i.GeometryType,
 		&i.ColorHex,
 		&i.IconKey,
+		&i.Description,
+		&i.DefaultAttributesJson,
 		&i.DefaultVisible,
 		&i.SortOrder,
 		&i.IsActive,
+	)
+	return i, err
+}
+
+const getMapLayerCategoryByID = `-- name: GetMapLayerCategoryByID :one
+SELECT id, parent_id, slug, nama, COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description, sort_order
+FROM map_layer_categories
+WHERE id = ?
+LIMIT 1
+`
+
+type GetMapLayerCategoryByIDRow struct {
+	ID          uint64        `json:"id"`
+	ParentID    sql.NullInt64 `json:"parent_id"`
+	Slug        string        `json:"slug"`
+	Nama        string        `json:"nama"`
+	IconKey     string        `json:"icon_key"`
+	Description string        `json:"description"`
+	SortOrder   int32         `json:"sort_order"`
+}
+
+func (q *Queries) GetMapLayerCategoryByID(ctx context.Context, id uint64) (GetMapLayerCategoryByIDRow, error) {
+	row := q.db.QueryRowContext(ctx, getMapLayerCategoryByID, id)
+	var i GetMapLayerCategoryByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ParentID,
+		&i.Slug,
+		&i.Nama,
+		&i.IconKey,
+		&i.Description,
+		&i.SortOrder,
 	)
 	return i, err
 }
@@ -191,20 +277,23 @@ func (q *Queries) InsertMapFeature(ctx context.Context, arg InsertMapFeaturePara
 
 const insertMapLayer = `-- name: InsertMapLayer :execresult
 INSERT INTO map_layers (
-    category_id, slug, nama, geometry_type, color_hex, icon_key, default_visible, sort_order, is_active
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    category_id, slug, nama, geometry_type, color_hex, icon_key,
+    description, default_attributes_json, default_visible, sort_order, is_active
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertMapLayerParams struct {
-	CategoryID     uint64         `json:"category_id"`
-	Slug           string         `json:"slug"`
-	Nama           string         `json:"nama"`
-	GeometryType   string         `json:"geometry_type"`
-	ColorHex       string         `json:"color_hex"`
-	IconKey        sql.NullString `json:"icon_key"`
-	DefaultVisible bool           `json:"default_visible"`
-	SortOrder      int32          `json:"sort_order"`
-	IsActive       bool           `json:"is_active"`
+	CategoryID            uint64         `json:"category_id"`
+	Slug                  string         `json:"slug"`
+	Nama                  string         `json:"nama"`
+	GeometryType          string         `json:"geometry_type"`
+	ColorHex              string         `json:"color_hex"`
+	IconKey               sql.NullString `json:"icon_key"`
+	Description           sql.NullString `json:"description"`
+	DefaultAttributesJson sql.NullString `json:"default_attributes_json"`
+	DefaultVisible        bool           `json:"default_visible"`
+	SortOrder             int32          `json:"sort_order"`
+	IsActive              bool           `json:"is_active"`
 }
 
 func (q *Queries) InsertMapLayer(ctx context.Context, arg InsertMapLayerParams) (sql.Result, error) {
@@ -215,9 +304,37 @@ func (q *Queries) InsertMapLayer(ctx context.Context, arg InsertMapLayerParams) 
 		arg.GeometryType,
 		arg.ColorHex,
 		arg.IconKey,
+		arg.Description,
+		arg.DefaultAttributesJson,
 		arg.DefaultVisible,
 		arg.SortOrder,
 		arg.IsActive,
+	)
+}
+
+const insertMapLayerCategory = `-- name: InsertMapLayerCategory :execresult
+INSERT INTO map_layer_categories (
+    parent_id, slug, nama, icon_key, description, sort_order
+) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertMapLayerCategoryParams struct {
+	ParentID    sql.NullInt64  `json:"parent_id"`
+	Slug        string         `json:"slug"`
+	Nama        string         `json:"nama"`
+	IconKey     sql.NullString `json:"icon_key"`
+	Description sql.NullString `json:"description"`
+	SortOrder   int32          `json:"sort_order"`
+}
+
+func (q *Queries) InsertMapLayerCategory(ctx context.Context, arg InsertMapLayerCategoryParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, insertMapLayerCategory,
+		arg.ParentID,
+		arg.Slug,
+		arg.Nama,
+		arg.IconKey,
+		arg.Description,
+		arg.SortOrder,
 	)
 }
 
@@ -284,24 +401,38 @@ func (q *Queries) ListMapFeaturesByLayerID(ctx context.Context, layerID uint64) 
 }
 
 const listMapLayerCategories = `-- name: ListMapLayerCategories :many
-SELECT id, slug, nama, sort_order
+SELECT id, parent_id, slug, nama, COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description, sort_order
 FROM map_layer_categories
 ORDER BY sort_order ASC, id ASC
 `
 
-func (q *Queries) ListMapLayerCategories(ctx context.Context) ([]MapLayerCategory, error) {
+type ListMapLayerCategoriesRow struct {
+	ID          uint64        `json:"id"`
+	ParentID    sql.NullInt64 `json:"parent_id"`
+	Slug        string        `json:"slug"`
+	Nama        string        `json:"nama"`
+	IconKey     string        `json:"icon_key"`
+	Description string        `json:"description"`
+	SortOrder   int32         `json:"sort_order"`
+}
+
+func (q *Queries) ListMapLayerCategories(ctx context.Context) ([]ListMapLayerCategoriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMapLayerCategories)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []MapLayerCategory{}
+	items := []ListMapLayerCategoriesRow{}
 	for rows.Next() {
-		var i MapLayerCategory
+		var i ListMapLayerCategoriesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ParentID,
 			&i.Slug,
 			&i.Nama,
+			&i.IconKey,
+			&i.Description,
 			&i.SortOrder,
 		); err != nil {
 			return nil, err
@@ -319,7 +450,10 @@ func (q *Queries) ListMapLayerCategories(ctx context.Context) ([]MapLayerCategor
 
 const listMapLayers = `-- name: ListMapLayers :many
 SELECT id, category_id, slug, nama, geometry_type, color_hex,
-       COALESCE(icon_key, '') AS icon_key, default_visible, sort_order, is_active
+       COALESCE(icon_key, '') AS icon_key,
+       COALESCE(description, '') AS description,
+       COALESCE(default_attributes_json, '') AS default_attributes_json,
+       default_visible, sort_order, is_active
 FROM map_layers
 WHERE (CAST(? AS SIGNED) = -1 OR is_active = CAST(? AS SIGNED))
 ORDER BY category_id ASC, sort_order ASC, id ASC
@@ -330,16 +464,18 @@ type ListMapLayersParams struct {
 }
 
 type ListMapLayersRow struct {
-	ID             uint64 `json:"id"`
-	CategoryID     uint64 `json:"category_id"`
-	Slug           string `json:"slug"`
-	Nama           string `json:"nama"`
-	GeometryType   string `json:"geometry_type"`
-	ColorHex       string `json:"color_hex"`
-	IconKey        string `json:"icon_key"`
-	DefaultVisible bool   `json:"default_visible"`
-	SortOrder      int32  `json:"sort_order"`
-	IsActive       bool   `json:"is_active"`
+	ID                    uint64 `json:"id"`
+	CategoryID            uint64 `json:"category_id"`
+	Slug                  string `json:"slug"`
+	Nama                  string `json:"nama"`
+	GeometryType          string `json:"geometry_type"`
+	ColorHex              string `json:"color_hex"`
+	IconKey               string `json:"icon_key"`
+	Description           string `json:"description"`
+	DefaultAttributesJson string `json:"default_attributes_json"`
+	DefaultVisible        bool   `json:"default_visible"`
+	SortOrder             int32  `json:"sort_order"`
+	IsActive              bool   `json:"is_active"`
 }
 
 func (q *Queries) ListMapLayers(ctx context.Context, arg ListMapLayersParams) ([]ListMapLayersRow, error) {
@@ -359,6 +495,8 @@ func (q *Queries) ListMapLayers(ctx context.Context, arg ListMapLayersParams) ([
 			&i.GeometryType,
 			&i.ColorHex,
 			&i.IconKey,
+			&i.Description,
+			&i.DefaultAttributesJson,
 			&i.DefaultVisible,
 			&i.SortOrder,
 			&i.IsActive,
@@ -434,21 +572,24 @@ func (q *Queries) UpdateMapFeature(ctx context.Context, arg UpdateMapFeaturePara
 const updateMapLayer = `-- name: UpdateMapLayer :execrows
 UPDATE map_layers
 SET category_id = ?, slug = ?, nama = ?, geometry_type = ?, color_hex = ?,
-    icon_key = ?, default_visible = ?, sort_order = ?, is_active = ?
+    icon_key = ?, description = ?, default_attributes_json = ?,
+    default_visible = ?, sort_order = ?, is_active = ?
 WHERE id = ?
 `
 
 type UpdateMapLayerParams struct {
-	CategoryID     uint64         `json:"category_id"`
-	Slug           string         `json:"slug"`
-	Nama           string         `json:"nama"`
-	GeometryType   string         `json:"geometry_type"`
-	ColorHex       string         `json:"color_hex"`
-	IconKey        sql.NullString `json:"icon_key"`
-	DefaultVisible bool           `json:"default_visible"`
-	SortOrder      int32          `json:"sort_order"`
-	IsActive       bool           `json:"is_active"`
-	ID             uint64         `json:"id"`
+	CategoryID            uint64         `json:"category_id"`
+	Slug                  string         `json:"slug"`
+	Nama                  string         `json:"nama"`
+	GeometryType          string         `json:"geometry_type"`
+	ColorHex              string         `json:"color_hex"`
+	IconKey               sql.NullString `json:"icon_key"`
+	Description           sql.NullString `json:"description"`
+	DefaultAttributesJson sql.NullString `json:"default_attributes_json"`
+	DefaultVisible        bool           `json:"default_visible"`
+	SortOrder             int32          `json:"sort_order"`
+	IsActive              bool           `json:"is_active"`
+	ID                    uint64         `json:"id"`
 }
 
 func (q *Queries) UpdateMapLayer(ctx context.Context, arg UpdateMapLayerParams) (int64, error) {
@@ -459,9 +600,43 @@ func (q *Queries) UpdateMapLayer(ctx context.Context, arg UpdateMapLayerParams) 
 		arg.GeometryType,
 		arg.ColorHex,
 		arg.IconKey,
+		arg.Description,
+		arg.DefaultAttributesJson,
 		arg.DefaultVisible,
 		arg.SortOrder,
 		arg.IsActive,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateMapLayerCategory = `-- name: UpdateMapLayerCategory :execrows
+UPDATE map_layer_categories
+SET parent_id = ?, slug = ?, nama = ?, icon_key = ?, description = ?, sort_order = ?
+WHERE id = ?
+`
+
+type UpdateMapLayerCategoryParams struct {
+	ParentID    sql.NullInt64  `json:"parent_id"`
+	Slug        string         `json:"slug"`
+	Nama        string         `json:"nama"`
+	IconKey     sql.NullString `json:"icon_key"`
+	Description sql.NullString `json:"description"`
+	SortOrder   int32          `json:"sort_order"`
+	ID          uint64         `json:"id"`
+}
+
+func (q *Queries) UpdateMapLayerCategory(ctx context.Context, arg UpdateMapLayerCategoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMapLayerCategory,
+		arg.ParentID,
+		arg.Slug,
+		arg.Nama,
+		arg.IconKey,
+		arg.Description,
+		arg.SortOrder,
 		arg.ID,
 	)
 	if err != nil {

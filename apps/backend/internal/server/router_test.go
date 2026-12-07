@@ -34,4 +34,16 @@ func TestNewRouterBuildsWithoutPanicAndProtectsMutations(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 on unauthenticated POST /api/v1/infrastructure-plans, got %d", rec.Code)
 	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/layer-categories", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on unauthenticated POST /api/v1/layer-categories, got %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/auth/me", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on unauthenticated PUT /api/v1/auth/me, got %d", rec.Code)
+	}
 }

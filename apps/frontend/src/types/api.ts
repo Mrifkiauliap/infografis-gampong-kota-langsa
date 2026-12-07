@@ -50,21 +50,62 @@ export interface KecamatanInfo {
   nama: string
 }
 
+export interface LayerAttributeTemplate {
+  key: string
+  label: string
+  unit?: string
+  type?: 'text' | 'number'
+}
+
+export interface LayerCategoryItem {
+  id: number
+  parent_id: number | null
+  slug: string
+  nama: string
+  icon_key: string
+  description: string
+  sort_order: number
+}
+
 export interface LayerSummary {
   id: number
+  category_id?: number
   slug: string
   nama: string
   geometry_type: 'polygon' | 'line' | 'point' | 'mixed'
   color_hex: string
   icon_key: string
+  description?: string
+  default_attributes?: LayerAttributeTemplate[]
   default_visible: boolean
+  sort_order?: number
+  is_active?: boolean
 }
 
 export interface LayerCategoryGroup {
   id: number
+  parent_id: number | null
   slug: string
   nama: string
+  icon_key?: string
+  description?: string
+  sort_order: number
   layers: LayerSummary[]
+}
+
+export interface AdminFeatureRecord {
+  id: number
+  layer_id: number
+  gampong_id: number | null
+  gampong_slug: string
+  nama: string
+  deskripsi: string
+  geometry_type: string
+  latitude: string | null
+  longitude: string | null
+  geometry: GeoJSONGeometry
+  properties?: Record<string, unknown>
+  recorded_at: string | null
 }
 
 export interface BootstrapData {

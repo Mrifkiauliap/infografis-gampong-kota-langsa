@@ -73,6 +73,9 @@ func main() {
 		if err := auth.EnsureBootstrapAdmin(ctx, db, cfg.BootstrapAdminName, cfg.BootstrapAdminEmail, cfg.BootstrapAdminPass); err != nil {
 			slog.Warn("bootstrap admin gagal", slog.Any("error", err))
 		}
+		if err := auth.EnsureBootstrapRoleAccounts(ctx, db, cfg.SeedRoleAccounts, cfg.BootstrapStaffPass); err != nil {
+			slog.Warn("bootstrap akun peran gagal", slog.Any("error", err))
+		}
 		return
 	}
 
@@ -89,6 +92,9 @@ func main() {
 
 	if err := auth.EnsureBootstrapAdmin(ctx, db, cfg.BootstrapAdminName, cfg.BootstrapAdminEmail, cfg.BootstrapAdminPass); err != nil {
 		slog.Warn("bootstrap admin gagal", slog.Any("error", err))
+	}
+	if err := auth.EnsureBootstrapRoleAccounts(ctx, db, cfg.SeedRoleAccounts, cfg.BootstrapStaffPass); err != nil {
+		slog.Warn("bootstrap akun peran gagal", slog.Any("error", err))
 	}
 
 	authStore := auth.NewMySQLStore(db)

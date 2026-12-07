@@ -45,21 +45,29 @@ type KecamatanInfo struct {
 
 // LayerSummary represents a map layer nested inside bootstrap categories.
 type LayerSummary struct {
-	ID             uint64 `json:"id"`
-	Slug           string `json:"slug"`
-	Nama           string `json:"nama"`
-	GeometryType   string `json:"geometry_type"`
-	ColorHex       string `json:"color_hex"`
-	IconKey        string `json:"icon_key"`
-	DefaultVisible bool   `json:"default_visible"`
+	ID                uint64          `json:"id"`
+	CategoryID        uint64          `json:"category_id"`
+	Slug              string          `json:"slug"`
+	Nama              string          `json:"nama"`
+	GeometryType      string          `json:"geometry_type"`
+	ColorHex          string          `json:"color_hex"`
+	IconKey           string          `json:"icon_key"`
+	Description       string          `json:"description,omitempty"`
+	DefaultAttributes json.RawMessage `json:"default_attributes,omitempty"`
+	DefaultVisible    bool            `json:"default_visible"`
+	SortOrder         int32           `json:"sort_order"`
 }
 
-// LayerCategoryGroup represents a sidebar map layer group.
+// LayerCategoryGroup represents a hierarchical sidebar map layer group.
 type LayerCategoryGroup struct {
-	ID     uint64         `json:"id"`
-	Slug   string         `json:"slug"`
-	Nama   string         `json:"nama"`
-	Layers []LayerSummary `json:"layers"`
+	ID          uint64         `json:"id"`
+	ParentID    *uint64        `json:"parent_id"`
+	Slug        string         `json:"slug"`
+	Nama        string         `json:"nama"`
+	IconKey     string         `json:"icon_key,omitempty"`
+	Description string         `json:"description,omitempty"`
+	SortOrder   int32          `json:"sort_order"`
+	Layers      []LayerSummary `json:"layers"`
 }
 
 // BootstrapData matches GET /api/v1/bootstrap in docs/backend/contract.md.
@@ -327,14 +335,22 @@ func (s *MySQLStore) GetBootstrap(ctx context.Context) (BootstrapData, error) {
 
 	layersByCat := make(map[uint64][]LayerSummary)
 	for _, l := range layerRows {
+		var attrs json.RawMessage
+		if l.DefaultAttributesJson != "" && json.Valid([]byte(l.DefaultAttributesJson)) {
+			attrs = json.RawMessage(l.DefaultAttributesJson)
+		}
 		layersByCat[l.CategoryID] = append(layersByCat[l.CategoryID], LayerSummary{
-			ID:             l.ID,
-			Slug:           l.Slug,
-			Nama:           l.Nama,
-			GeometryType:   l.GeometryType,
-			ColorHex:       l.ColorHex,
-			IconKey:        l.IconKey,
-			DefaultVisible: l.DefaultVisible,
+			ID:                l.ID,
+			CategoryID:        l.CategoryID,
+			Slug:              l.Slug,
+			Nama:              l.Nama,
+			GeometryType:      l.GeometryType,
+			ColorHex:          l.ColorHex,
+			IconKey:           l.IconKey,
+			Description:       l.Description,
+			DefaultAttributes: attrs,
+			DefaultVisible:    l.DefaultVisible,
+			SortOrder:         l.SortOrder,
 		})
 	}
 
@@ -344,11 +360,20 @@ func (s *MySQLStore) GetBootstrap(ctx context.Context) (BootstrapData, error) {
 		if ls == nil {
 			ls = []LayerSummary{}
 		}
+		var parentID *uint64
+		if c.ParentID.Valid && c.ParentID.Int64 > 0 {
+			v := uint64(c.ParentID.Int64)
+			parentID = &v
+		}
 		categories = append(categories, LayerCategoryGroup{
-			ID:     c.ID,
-			Slug:   c.Slug,
-			Nama:   c.Nama,
-			Layers: ls,
+			ID:          c.ID,
+			ParentID:    parentID,
+			Slug:        c.Slug,
+			Nama:        c.Nama,
+			IconKey:     c.IconKey,
+			Description: c.Description,
+			SortOrder:   c.SortOrder,
+			Layers:      ls,
 		})
 	}
 

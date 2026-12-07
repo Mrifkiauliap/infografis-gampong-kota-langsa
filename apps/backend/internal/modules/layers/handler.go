@@ -33,16 +33,120 @@ func NewHandler(repo Repository, maxImportBytes int64) *Handler {
 	}
 }
 
+type saveCategoryRequest struct {
+	ParentID    *uint64 `json:"parent_id"`
+	Slug        string  `json:"slug"`
+	Nama        string  `json:"nama"`
+	IconKey     string  `json:"icon_key"`
+	Description string  `json:"description"`
+	SortOrder   int32   `json:"sort_order"`
+}
+
 type saveLayerRequest struct {
-	CategoryID     uint64 `json:"category_id"`
-	Slug           string `json:"slug"`
-	Nama           string `json:"nama"`
-	GeometryType   string `json:"geometry_type"`
-	ColorHex       string `json:"color_hex"`
-	IconKey        string `json:"icon_key"`
-	DefaultVisible bool   `json:"default_visible"`
-	SortOrder      int32  `json:"sort_order"`
-	IsActive       *bool  `json:"is_active"`
+	CategoryID        uint64          `json:"category_id"`
+	Slug              string          `json:"slug"`
+	Nama              string          `json:"nama"`
+	GeometryType      string          `json:"geometry_type"`
+	ColorHex          string          `json:"color_hex"`
+	IconKey           string          `json:"icon_key"`
+	Description       string          `json:"description"`
+	DefaultAttributes json.RawMessage `json:"default_attributes"`
+	DefaultVisible    bool            `json:"default_visible"`
+	SortOrder         int32           `json:"sort_order"`
+	IsActive          *bool           `json:"is_active"`
+}
+
+// ListCategories returns all hierarchical map layer categories.
+func (h *Handler) ListCategories(w http.ResponseWriter, r *http.Request) {
+	items, err := h.repo.ListCategories(r.Context())
+	if err != nil {
+		response.InternalError(w, r, "Gagal memuat daftar kategori indikator", err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "OK", items)
+}
+
+// CreateCategory creates a new category or sub-category for map indicators.
+func (h *Handler) CreateCategory(w http.ResponseWriter, r *http.Request) {
+	in, fieldErrs, ok := parseSaveCategoryRequest(r)
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "Format JSON tidak valid")
+		return
+	}
+	if len(fieldErrs) > 0 {
+		response.ValidationError(w, "Validasi gagal", fieldErrs)
+		return
+	}
+
+	created, err := h.repo.CreateCategory(r.Context(), in)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidCategoryParent):
+			response.ValidationError(w, "Validasi gagal", map[string][]string{"parent_id": {err.Error()}})
+		case errors.Is(err, ErrDuplicateCategorySlug):
+			response.Error(w, http.StatusConflict, "Slug kategori sudah digunakan")
+		default:
+			response.InternalError(w, r, "Gagal membuat kategori indikator", err)
+		}
+		return
+	}
+	response.JSON(w, http.StatusCreated, "Kategori indikator berhasil dibuat", created)
+}
+
+// UpdateCategory updates an existing hierarchical category.
+func (h *Handler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(chi.URLParam(r, "id"))
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "ID kategori tidak valid")
+		return
+	}
+
+	in, fieldErrs, validJSON := parseSaveCategoryRequest(r)
+	if !validJSON {
+		response.Error(w, http.StatusBadRequest, "Format JSON tidak valid")
+		return
+	}
+	if len(fieldErrs) > 0 {
+		response.ValidationError(w, "Validasi gagal", fieldErrs)
+		return
+	}
+
+	updated, err := h.repo.UpdateCategory(r.Context(), id, in)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrCategoryNotFound):
+			response.Error(w, http.StatusNotFound, "Kategori indikator tidak ditemukan")
+		case errors.Is(err, ErrInvalidCategoryParent):
+			response.ValidationError(w, "Validasi gagal", map[string][]string{"parent_id": {err.Error()}})
+		case errors.Is(err, ErrDuplicateCategorySlug):
+			response.Error(w, http.StatusConflict, "Slug kategori sudah digunakan")
+		default:
+			response.InternalError(w, r, "Gagal memperbarui kategori indikator", err)
+		}
+		return
+	}
+	response.JSON(w, http.StatusOK, "Kategori indikator berhasil diperbarui", updated)
+}
+
+// DeleteCategory deletes a hierarchical category when empty.
+func (h *Handler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(chi.URLParam(r, "id"))
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "ID kategori tidak valid")
+		return
+	}
+	if err := h.repo.DeleteCategory(r.Context(), id); err != nil {
+		switch {
+		case errors.Is(err, ErrCategoryNotFound):
+			response.Error(w, http.StatusNotFound, "Kategori indikator tidak ditemukan")
+		case errors.Is(err, ErrCategoryInUse):
+			response.Error(w, http.StatusConflict, "Kategori tidak dapat dihapus karena masih memiliki sub-kategori atau indikator")
+		default:
+			response.InternalError(w, r, "Gagal menghapus kategori indikator", err)
+		}
+		return
+	}
+	response.JSON(w, http.StatusOK, "Kategori indikator berhasil dihapus", nil)
 }
 
 type saveFeatureRequest struct {
@@ -383,6 +487,42 @@ func (h *Handler) ImportGeoJSON(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func parseSaveCategoryRequest(r *http.Request) (SaveCategoryInput, map[string][]string, bool) {
+	var req saveCategoryRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return SaveCategoryInput{}, nil, false
+	}
+
+	req.Nama = strings.TrimSpace(req.Nama)
+	req.Slug = strings.TrimSpace(strings.ToLower(req.Slug))
+	if req.Slug == "" && req.Nama != "" {
+		req.Slug = slugify(req.Nama)
+	}
+
+	fieldErrors := map[string][]string{}
+	if req.Nama == "" {
+		fieldErrors["nama"] = []string{"Nama kategori wajib diisi"}
+	}
+	if req.Slug == "" {
+		fieldErrors["slug"] = []string{"Slug kategori wajib diisi"}
+	}
+
+	var parentID *uint64
+	if req.ParentID != nil && *req.ParentID > 0 {
+		v := *req.ParentID
+		parentID = &v
+	}
+
+	return SaveCategoryInput{
+		ParentID:    parentID,
+		Slug:        req.Slug,
+		Nama:        req.Nama,
+		IconKey:     strings.TrimSpace(req.IconKey),
+		Description: strings.TrimSpace(req.Description),
+		SortOrder:   req.SortOrder,
+	}, fieldErrors, true
+}
+
 func parseSaveLayerRequest(r *http.Request) (SaveLayerInput, map[string][]string, bool) {
 	var req saveLayerRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -421,16 +561,27 @@ func parseSaveLayerRequest(r *http.Request) (SaveLayerInput, map[string][]string
 		fieldErrors["geometry_type"] = []string{"geometry_type harus polygon, line, point, atau mixed"}
 	}
 
+	var defaultAttrsJSON string
+	if len(req.DefaultAttributes) > 0 && string(req.DefaultAttributes) != "null" {
+		if !json.Valid(req.DefaultAttributes) {
+			fieldErrors["default_attributes"] = []string{"default_attributes harus berupa JSON valid"}
+		} else {
+			defaultAttrsJSON = string(req.DefaultAttributes)
+		}
+	}
+
 	return SaveLayerInput{
-		CategoryID:     req.CategoryID,
-		Slug:           req.Slug,
-		Nama:           req.Nama,
-		GeometryType:   req.GeometryType,
-		ColorHex:       req.ColorHex,
-		IconKey:        strings.TrimSpace(req.IconKey),
-		DefaultVisible: req.DefaultVisible,
-		SortOrder:      req.SortOrder,
-		IsActive:       isActive,
+		CategoryID:            req.CategoryID,
+		Slug:                  req.Slug,
+		Nama:                  req.Nama,
+		GeometryType:          req.GeometryType,
+		ColorHex:              req.ColorHex,
+		IconKey:               strings.TrimSpace(req.IconKey),
+		Description:           strings.TrimSpace(req.Description),
+		DefaultAttributesJSON: defaultAttrsJSON,
+		DefaultVisible:        req.DefaultVisible,
+		SortOrder:             req.SortOrder,
+		IsActive:              isActive,
 	}, fieldErrors, true
 }
 

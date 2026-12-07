@@ -173,23 +173,28 @@ type MapFeature struct {
 }
 
 type MapLayer struct {
-	ID             uint64         `json:"id"`
-	CategoryID     uint64         `json:"category_id"`
-	Slug           string         `json:"slug"`
-	Nama           string         `json:"nama"`
-	GeometryType   string         `json:"geometry_type"`
-	ColorHex       string         `json:"color_hex"`
-	IconKey        sql.NullString `json:"icon_key"`
-	DefaultVisible bool           `json:"default_visible"`
-	SortOrder      int32          `json:"sort_order"`
-	IsActive       bool           `json:"is_active"`
+	ID                    uint64         `json:"id"`
+	CategoryID            uint64         `json:"category_id"`
+	Slug                  string         `json:"slug"`
+	Nama                  string         `json:"nama"`
+	GeometryType          string         `json:"geometry_type"`
+	ColorHex              string         `json:"color_hex"`
+	IconKey               sql.NullString `json:"icon_key"`
+	DefaultVisible        bool           `json:"default_visible"`
+	SortOrder             int32          `json:"sort_order"`
+	IsActive              bool           `json:"is_active"`
+	Description           sql.NullString `json:"description"`
+	DefaultAttributesJson sql.NullString `json:"default_attributes_json"`
 }
 
 type MapLayerCategory struct {
-	ID        uint64 `json:"id"`
-	Slug      string `json:"slug"`
-	Nama      string `json:"nama"`
-	SortOrder int32  `json:"sort_order"`
+	ID          uint64         `json:"id"`
+	Slug        string         `json:"slug"`
+	Nama        string         `json:"nama"`
+	SortOrder   int32          `json:"sort_order"`
+	ParentID    sql.NullInt64  `json:"parent_id"`
+	IconKey     sql.NullString `json:"icon_key"`
+	Description sql.NullString `json:"description"`
 }
 
 type Permission struct {

@@ -52,6 +52,26 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updateProfile(payload: { name: string; email: string }) {
+    const updated = await api.updateProfile(payload)
+    user.value = updated
+    return updated
+  }
+
+  async function changePassword(payload: { current_password: string; new_password: string }) {
+    await api.changePassword(payload)
+    clearTokens()
+    user.value = null
+  }
+
+  async function logoutAllDevices() {
+    try {
+      await api.logoutAllDevices()
+    } finally {
+      user.value = null
+    }
+  }
+
   async function logout() {
     try {
       await api.logout()
@@ -76,6 +96,9 @@ export const useAuthStore = defineStore('auth', () => {
     hasAnyPermission,
     hydrateSession,
     login,
+    updateProfile,
+    changePassword,
+    logoutAllDevices,
     logout,
     handleSessionExpired,
   }

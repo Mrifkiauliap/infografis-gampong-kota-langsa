@@ -15,8 +15,11 @@ Aplikasi ini bersifat **auth-only (wajib login)** — bukan portal publik terbuk
 | Role Bawaan | `is_system` | Deskripsi & Hak Akses Default |
 | :--- | :---: | :--- |
 | **`admin`** (Super Admin) | `true` | Memegang seluruh permission termasuk `users:manage` dan `roles:manage`. Tidak dapat dihapus agar akses manajemen sistem tidak terkunci. |
-| **`operator`** | `false` | Contoh peran bawaan untuk penginput/editor data (`map:read`, `gampong:read_draft`, `gampong:write`, `features:write`, `imports:run`). Dapat diedit hak aksesnya oleh admin. |
-| **`viewer`** | `false` | Contoh peran bawaan untuk peneliti/dosen/pembaca (`map:read`). Dapat diedit hak aksesnya oleh admin. |
+| **`staff-pemerintah`** (Staf Pemerintah Kota) | `false` | Mengelola hierarki indikator (`layers:manage`), data gampong, fitur peta, snapshot evakuasi, rencana infrastruktur, dan import (`0008`). |
+| **`petugas`** (Petugas Lapangan) | `false` | Input survei lapangan, digitasi peta, statistik/SDGs, evakuasi, infrastruktur, dan import dataset (`0008`). |
+| **`perangkat-gampong`** (Perangkat Gampong) | `false` | Pembaruan profil gampong, statistik/SDGs bulanan, galeri, fitur peta, dan snapshot evakuasi (`0008`). |
+| **`operator`** (Operator Data) | `false` | Penginput/editor lintas data gampong, fitur peta, evakuasi, infrastruktur, dan import dataset. |
+| **`viewer`** (Viewer) | `false` | Akun peninjau terautentikasi baca-saja (`map:read`) + pengaturan akun sendiri (`/auth/me`, `/auth/password`). |
 
 ---
 
@@ -82,12 +85,12 @@ apps/backend/
 │       ├── rbac/                    # CRUD roles, assign/sync permissions, list master permissions
 │       ├── users/                   # Manajemen akun pengguna & penetapan role_id
 │       ├── gampong/                 # Bootstrap, profil gampong, boundaries, statistik, SDGs + parameter manual bulanan, indikator
-│       ├── layers/                  # Lapisan peta, map_features (termasuk kotak abrasi & identifikasi kedalaman), & import GeoJSON
+│       ├── layers/                  # Hierarki kategori indikator, indikator kustom, fitur spasial, & import GeoJSON
 │       ├── evacuation/              # Snapshot lokasi evakuasi & kelas bahaya AHC pluggable
 │       ├── infrastructure/          # Database rencana infrastruktur & tata ruang ke depan
 │       ├── media/                   # Upload, serve terautentikasi, & hapus foto galeri gampong
 │       └── importer/                # (Scaffold 501) Import CSV/XLSX
-├── migrations/                      # File SQL up/down & embed.go (0001..0005)
+├── migrations/                      # File SQL up/down & embed.go (0001..0008)
 ├── queries/                         # Query SQL mentah untuk sqlc
 ├── scripts/                         # Utilitas ekstrak shapefile BIG 50K (data/maps/KAB_LANGSA)
 ├── storage/

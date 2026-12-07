@@ -11,6 +11,7 @@ import type {
   InfrastructurePlan,
   LayerSummary,
 } from '@/types/api'
+import { buildCategoryTree, collectDescendantLayers, type CategoryTreeNode } from '@/utils/spatial'
 
 export type BasemapId = 'google_hybrid' | 'google_sat' | 'esri_sat' | 'osm' | 'topo'
 
@@ -29,7 +30,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const opacity = ref(0.65)
   const basemap = ref<BasemapId>('google_hybrid')
   const is3D = ref(false)
-  const isDrawAbrasionMode = ref(false)
 
   const snapshots = ref<EvacuationSnapshot[]>([])
   const infrastructurePlans = ref<InfrastructurePlan[]>([])
@@ -38,6 +38,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const loadingDashboard = ref(false)
   const loadingProfile = ref(false)
   const errorMessage = ref('')
+
+  const categoryTree = computed<CategoryTreeNode[]>(() => {
+    return buildCategoryTree(bootstrap.value?.layer_categories ?? [])
+  })
 
   const allLayers = computed<LayerSummary[]>(() => {
     if (!bootstrap.value) return []
@@ -157,6 +161,40 @@ export const useDashboardStore = defineStore('dashboard', () => {
     }
   }
 
+  async function toggleCategoryTree(node: CategoryTreeNode, checked: boolean) {
+    const layers = collectDescendantLayers(node)
+    const next = new Set(visibleLayerSlugs.value)
+    for (const l of layers) {
+      if (checked) next.add(l.slug)
+      else next.delete(l.slug)
+    }
+    visibleLayerSlugs.value = next
+    if (checked) {
+      await loadVisibleLayers()
+    }
+  }
+
+  async function setAllLayersVisible(visible: boolean) {
+    if (visible) {
+      visibleLayerSlugs.value = new Set(allLayers.value.map((l) => l.slug))
+      await loadVisibleLayers()
+    } else {
+      visibleLayerSlugs.value = new Set()
+    }
+  }
+
+  async function isolateLayer(slug: string) {
+    visibleLayerSlugs.value = new Set([slug])
+    if (!layerFeatures.value[slug]) {
+      layerFeatures.value[slug] = await api.getLayerFeatures(slug)
+    }
+  }
+
+  async function refreshBootstrap() {
+    bootstrap.value = await api.bootstrap()
+    await loadVisibleLayers()
+  }
+
   async function refreshSnapshots() {
     snapshots.value = await api.listEvacuationSnapshots()
   }
@@ -185,20 +223,24 @@ export const useDashboardStore = defineStore('dashboard', () => {
     opacity,
     basemap,
     is3D,
-    isDrawAbrasionMode,
     snapshots,
     infrastructurePlans,
     selectedFeature,
     loadingDashboard,
     loadingProfile,
     errorMessage,
+    categoryTree,
     allLayers,
     initDashboard,
     selectGampong,
     refreshActiveGampong,
+    refreshBootstrap,
     loadVisibleLayers,
     reloadLayer,
     toggleLayer,
+    toggleCategoryTree,
+    setAllLayersVisible,
+    isolateLayer,
     refreshSnapshots,
     refreshInfrastructurePlans,
     refreshBoundaries,

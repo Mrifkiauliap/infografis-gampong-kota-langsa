@@ -66,6 +66,11 @@ type changePasswordRequest struct {
 	NewPassword     string `json:"new_password"`
 }
 
+type updateProfileRequest struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
 // Login authenticates a user by email and password and issues access + refresh tokens.
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
@@ -222,6 +227,52 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, "OK", user)
+}
+
+// UpdateProfile allows the signed-in user to edit their own display name and email address.
+func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Autentikasi diperlukan")
+		return
+	}
+
+	var req updateProfileRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "Format JSON tidak valid")
+		return
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+
+	fieldErrors := map[string][]string{}
+	if req.Name == "" {
+		fieldErrors["name"] = []string{"Nama lengkap wajib diisi"}
+	} else if len(req.Name) > 120 {
+		fieldErrors["name"] = []string{"Nama lengkap maksimal 120 karakter"}
+	}
+	if req.Email == "" || !strings.Contains(req.Email, "@") || !strings.Contains(req.Email, ".") || strings.ContainsAny(req.Email, " \t\n") {
+		fieldErrors["email"] = []string{"Format email tidak valid"}
+	} else if len(req.Email) > 191 {
+		fieldErrors["email"] = []string{"Email maksimal 191 karakter"}
+	}
+	if len(fieldErrors) > 0 {
+		response.ValidationError(w, "Validasi gagal", fieldErrors)
+		return
+	}
+
+	updated, err := h.repo.UpdateProfile(r.Context(), user.ID, req.Name, req.Email)
+	if err != nil {
+		if errors.Is(err, ErrEmailAlreadyUsed) {
+			response.Error(w, http.StatusConflict, "Email sudah digunakan oleh akun lain")
+			return
+		}
+		response.InternalError(w, r, "Gagal memperbarui profil akun", err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Profil akun berhasil diperbarui", updated)
 }
 
 // ChangePassword updates the current user's password and invalidates all active tokens/sessions.

@@ -18,8 +18,9 @@ import (
 
 type memAuthRepo struct {
 	creds         auth.UserCredentials
+	conflictEmail string
 	refreshTokens map[string]auth.RefreshTokenRecord
-	revokedJTIs    map[string]bool
+	revokedJTIs   map[string]bool
 }
 
 func newMemAuthRepo(creds auth.UserCredentials) *memAuthRepo {
@@ -49,6 +50,17 @@ func (m *memAuthRepo) IsAccessTokenRevoked(_ context.Context, jti string) (bool,
 }
 
 func (m *memAuthRepo) UpdateLastLogin(_ context.Context, _ int64, _ time.Time) error { return nil }
+func (m *memAuthRepo) UpdateProfile(_ context.Context, userID int64, name, email string) (middleware.AuthUser, error) {
+	if userID != m.creds.User.ID {
+		return middleware.AuthUser{}, middleware.ErrUserNotFound
+	}
+	if m.conflictEmail != "" && email == m.conflictEmail {
+		return middleware.AuthUser{}, auth.ErrEmailAlreadyUsed
+	}
+	m.creds.User.Name = name
+	m.creds.User.Email = email
+	return m.creds.User, nil
+}
 func (m *memAuthRepo) UpdatePasswordHash(_ context.Context, _ int64, hash string) error {
 	m.creds.PasswordHash = hash
 	return nil
@@ -250,5 +262,68 @@ func TestLoginRefreshAndLogoutRevokesAccessAndRefresh(t *testing.T) {
 	h.Refresh(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 using paired refresh token after logout, got %d", rec.Code)
+	}
+}
+
+func TestUpdateOwnProfileValidationConflictAndSuccess(t *testing.T) {
+	repo := newMemAuthRepo(auth.UserCredentials{
+		PasswordHash: "unused",
+		User: middleware.AuthUser{
+			ID:       1,
+			Name:     "Petugas Lama",
+			Email:    "petugas@langsakota.go.id",
+			IsActive: true,
+			Role:     middleware.RoleInfo{ID: 5, Slug: "petugas", Name: "Petugas Lapangan"},
+		},
+	})
+	repo.conflictEmail = "admin@langsakota.go.id"
+
+	const accessSecret = "access-secret-123456"
+	h := auth.NewHandler(repo, accessSecret, "refresh-secret-123456", 15*time.Minute, 24*time.Hour)
+	protectedUpdate := middleware.AuthJWT(accessSecret, repo)(http.HandlerFunc(h.UpdateProfile))
+
+	loginRec := httptest.NewRecorder()
+	// Login directly with hashed password not needed — generate signed token via Login or test hash
+	hash, _ := bcrypt.GenerateFromPassword([]byte("SecretPass123"), bcrypt.MinCost)
+	repo.creds.PasswordHash = string(hash)
+	h.Login(loginRec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"petugas@langsakota.go.id","password":"SecretPass123"}`)))
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on login, got %d", loginRec.Code)
+	}
+	var loginParsed struct {
+		Data struct {
+			AccessToken string `json:"access_token"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(loginRec.Body.Bytes(), &loginParsed)
+
+	// Invalid email -> 422
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/auth/me", bytes.NewBufferString(`{"name":"Petugas Baru","email":"bukan-email"}`))
+	req.Header.Set("Authorization", "Bearer "+loginParsed.Data.AccessToken)
+	rec := httptest.NewRecorder()
+	protectedUpdate.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 on invalid email, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Duplicate email -> 409
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/auth/me", bytes.NewBufferString(`{"name":"Petugas Baru","email":"admin@langsakota.go.id"}`))
+	req.Header.Set("Authorization", "Bearer "+loginParsed.Data.AccessToken)
+	rec = httptest.NewRecorder()
+	protectedUpdate.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on conflict email, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Valid profile update -> 200
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/auth/me", bytes.NewBufferString(`{"name":"Petugas Lapangan Langsa","email":"petugas.baru@langsakota.go.id"}`))
+	req.Header.Set("Authorization", "Bearer "+loginParsed.Data.AccessToken)
+	rec = httptest.NewRecorder()
+	protectedUpdate.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on valid update, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.creds.User.Name != "Petugas Lapangan Langsa" || repo.creds.User.Email != "petugas.baru@langsakota.go.id" {
+		t.Fatalf("expected repo user updated, got %+v", repo.creds.User)
 	}
 }

@@ -1,21 +1,11 @@
 <script setup lang="ts">
 import L from 'leaflet'
-import {
-  Box,
-  Compass,
-  Globe,
-  Minus,
-  Plus,
-  SquareDashedMousePointer,
-  X,
-} from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api } from '@/services/api'
-import { useAuthStore } from '@/stores/auth'
+import { Box, Compass, Globe, Minus, Plus } from 'lucide-vue-next'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDashboardStore, type BasemapId } from '@/stores/dashboard'
 import type { GeoJSONFeature } from '@/types/api'
 
-const props = defineProps<{
+defineProps<{
   readOnly?: boolean
 }>()
 
@@ -24,7 +14,6 @@ const emit = defineEmits<{
   (e: 'zoom-change', zoom: number): void
 }>()
 
-const auth = useAuthStore()
 const store = useDashboardStore()
 
 const mapEl = ref<HTMLElement | null>(null)
@@ -33,22 +22,7 @@ let basemapLayer: L.TileLayer | null = null
 let boundaryGroup: L.LayerGroup | null = null
 let thematicGroup: L.LayerGroup | null = null
 let evacuationGroup: L.LayerGroup | null = null
-let draftRectLayer: L.Rectangle | null = null
-let drawStartLatLng: L.LatLng | null = null
-
-const pendingBox = ref<{
-  bounds: [[number, number], [number, number]]
-  nama: string
-  gampongId: number | null
-  tingkatAbrasi: string
-  kedalamanCm: number | null
-  periodeBulan: string
-  deskripsi: string
-} | null>(null)
-const savingBox = ref(false)
-const boxError = ref('')
-
-const canDrawAbrasion = computed(() => !props.readOnly && auth.hasPermission('features:write'))
+let resizeObserver: ResizeObserver | null = null
 
 function getTileLayer(id: BasemapId): L.TileLayer {
   switch (id) {
@@ -191,11 +165,14 @@ function renderThematicLayers() {
         const polyLayer = L.geoJSON(feat as unknown as GeoJSON.GeoJsonObject, {
           style: {
             color: layerMeta.color_hex,
-            weight: gtype === 'LineString' ? 2.2 : isRect ? 2.5 : 1.5,
+            weight: gtype === 'LineString' || gtype === 'MultiLineString' ? 3.5 : isRect ? 2.5 : 2,
             dashArray: isRect ? '6,4' : undefined,
             fillColor: layerMeta.color_hex,
-            fillOpacity: gtype === 'LineString' ? 0 : Math.max(0.18, store.opacity * 0.55),
-            opacity: Math.max(0.35, store.opacity),
+            fillOpacity:
+              gtype === 'LineString' || gtype === 'MultiLineString'
+                ? 0
+                : Math.max(0.18, store.opacity * 0.55),
+            opacity: Math.max(0.45, store.opacity),
           },
         })
         const infoText = props.tingkat_abrasi
@@ -256,77 +233,6 @@ function resetToKotaLangsa() {
   map.flyTo([4.474, 97.968], 13, { duration: 0.8 })
 }
 
-function updateDrawMode(enabled: boolean) {
-  if (!map) return
-  if (enabled) {
-    map.dragging.disable()
-    map.getContainer().style.cursor = 'crosshair'
-  } else {
-    map.dragging.enable()
-    map.getContainer().style.cursor = ''
-    if (draftRectLayer) {
-      map.removeLayer(draftRectLayer)
-      draftRectLayer = null
-    }
-    drawStartLatLng = null
-  }
-}
-
-async function saveAbrasionBox() {
-  if (!pendingBox.value) return
-  const layerMeta = store.allLayers.find((l) => l.slug === 'risiko-abrasi')
-  if (!layerMeta) {
-    boxError.value = 'Layer risiko-abrasi tidak ditemukan di sistem'
-    return
-  }
-  if (!pendingBox.value.nama.trim()) {
-    boxError.value = 'Nama area abrasi wajib diisi'
-    return
-  }
-
-  savingBox.value = true
-  boxError.value = ''
-  try {
-    const [[south, west], [north, east]] = pendingBox.value.bounds
-    await api.createFeature({
-      layer_id: layerMeta.id,
-      gampong_id: pendingBox.value.gampongId,
-      nama: pendingBox.value.nama.trim(),
-      deskripsi: pendingBox.value.deskripsi.trim(),
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [west, south],
-            [east, south],
-            [east, north],
-            [west, north],
-            [west, south],
-          ],
-        ],
-      },
-      properties: {
-        draw_mode: 'rectangle',
-        domain: 'kebencanaan',
-        tingkat_abrasi: pendingBox.value.tingkatAbrasi,
-        kedalaman_cm: pendingBox.value.kedalamanCm,
-        periode_bulan: pendingBox.value.periodeBulan,
-      },
-      recorded_at: `${pendingBox.value.periodeBulan}-01`,
-    })
-    await store.reloadLayer('risiko-abrasi')
-    if (!store.visibleLayerSlugs.has('risiko-abrasi')) {
-      await store.toggleLayer('risiko-abrasi', true)
-    }
-    pendingBox.value = null
-    store.isDrawAbrasionMode = false
-  } catch (err) {
-    boxError.value = err instanceof Error ? err.message : 'Gagal menyimpan kotak abrasi'
-  } finally {
-    savingBox.value = false
-  }
-}
-
 onMounted(() => {
   if (!mapEl.value) return
   map = L.map(mapEl.value, {
@@ -346,52 +252,6 @@ onMounted(() => {
 
   map.on('mousemove', (e: L.LeafletMouseEvent) => {
     emit('cursor-move', { lat: e.latlng.lat, lng: e.latlng.lng })
-    if (store.isDrawAbrasionMode && drawStartLatLng && map) {
-      const bounds = L.latLngBounds(drawStartLatLng, e.latlng)
-      if (!draftRectLayer) {
-        draftRectLayer = L.rectangle(bounds, {
-          color: '#dc2626',
-          weight: 2,
-          dashArray: '5,5',
-          fillOpacity: 0.25,
-        }).addTo(map)
-      } else {
-        draftRectLayer.setBounds(bounds)
-      }
-    }
-  })
-
-  map.on('mousedown', (e: L.LeafletMouseEvent) => {
-    if (!store.isDrawAbrasionMode) return
-    drawStartLatLng = e.latlng
-  })
-
-  map.on('mouseup', (e: L.LeafletMouseEvent) => {
-    if (!store.isDrawAbrasionMode || !drawStartLatLng || !map) return
-    const bounds = L.latLngBounds(drawStartLatLng, e.latlng)
-    drawStartLatLng = null
-    if (draftRectLayer) {
-      map.removeLayer(draftRectLayer)
-      draftRectLayer = null
-    }
-    const sw = bounds.getSouthWest()
-    const ne = bounds.getNorthEast()
-    if (Math.abs(ne.lat - sw.lat) < 0.0001 || Math.abs(ne.lng - sw.lng) < 0.0001) {
-      return
-    }
-    const monthStr = String(store.selectedMonth || 5).padStart(2, '0')
-    pendingBox.value = {
-      bounds: [
-        [Number(sw.lat.toFixed(6)), Number(sw.lng.toFixed(6))],
-        [Number(ne.lat.toFixed(6)), Number(ne.lng.toFixed(6))],
-      ],
-      nama: '',
-      gampongId: store.activeGampong?.id ?? null,
-      tingkatAbrasi: 'Tinggi',
-      kedalamanCm: null,
-      periodeBulan: `${store.selectedYear}-${monthStr}`,
-      deskripsi: '',
-    }
   })
 
   map.on('zoomend', () => {
@@ -399,9 +259,21 @@ onMounted(() => {
       emit('zoom-change', map.getZoom())
     }
   })
+
+  resizeObserver = new ResizeObserver(() => {
+    map?.invalidateSize()
+  })
+  resizeObserver.observe(mapEl.value)
+  requestAnimationFrame(() => {
+    map?.invalidateSize()
+  })
 })
 
 onBeforeUnmount(() => {
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+    resizeObserver = null
+  }
   if (map) {
     map.remove()
     map = null
@@ -420,25 +292,28 @@ watch(
 )
 watch(() => store.snapshots, renderEvacuationRoutes, { deep: true })
 watch(() => store.activeGampong?.slug, flyToActiveVillage)
-watch(() => store.isDrawAbrasionMode, updateDrawMode)
 </script>
 
 <template>
-  <main class="map-wrapper-isolate relative flex-1 overflow-hidden bg-slate-200">
-    <!-- Banner mode gambar kotak abrasi -->
+  <main class="map-wrapper-isolate relative min-h-[420px] flex-1 overflow-hidden bg-[#E6ECF3]">
+    <!-- Status Wilayah Aktif (Kiri Atas) -->
     <div
-      v-if="store.isDrawAbrasionMode"
-      class="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-300 bg-red-600 px-4 py-1.5 text-xs font-bold text-white shadow-lg"
+      v-if="store.activeGampong"
+      class="pointer-events-none absolute top-3 left-3 z-20 hidden max-w-xs items-center gap-2.5 rounded-xl border border-[#DCE4EE] bg-white/92 px-3 py-2 shadow-sm backdrop-blur-md sm:flex"
     >
-      <SquareDashedMousePointer class="h-4 w-4" />
-      <span>Mode Kotak Abrasi Aktif — Seret persegi panjang di area yang mengalami abrasi</span>
-      <button
-        type="button"
-        class="ml-1 rounded-full bg-white/20 p-0.5 hover:bg-white/30"
-        @click="store.isDrawAbrasionMode = false"
-      >
-        <X class="h-3.5 w-3.5" />
-      </button>
+      <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-[#0E5A8A] ring-2 ring-sky-100" />
+      <div class="min-w-0 leading-tight">
+        <div class="truncate text-xs font-extrabold text-[#0B1F3A]">
+          {{ store.activeGampong.nama }}
+        </div>
+        <div class="truncate text-[10px] font-medium text-slate-500">
+          Kec. {{ store.activeGampong.kecamatan.nama }} ·
+          <span class="font-mono-tabular font-semibold text-[#0E5A8A]">
+            {{ store.visibleLayerSlugs.size }}
+          </span>
+          lapisan aktif
+        </div>
+      </div>
     </div>
 
     <!-- Viewport 2D/3D -->
@@ -449,12 +324,12 @@ watch(() => store.isDrawAbrasionMode, updateDrawMode)
     </div>
 
     <!-- Kontrol Peta Kanan Atas -->
-    <div class="absolute top-3 right-3 z-20 flex flex-col gap-2">
-      <div class="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-md">
+    <div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-2">
+      <div class="flex flex-col overflow-hidden rounded-xl border border-[#DCE4EE] bg-white/95 shadow-sm backdrop-blur-md">
         <button
           type="button"
           title="Perbesar peta"
-          class="border-b border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+          class="flex h-9 w-9 items-center justify-center border-b border-[#DCE4EE] text-[#0B1F3A] transition hover:bg-[#F4F7FA]"
           @click="map?.zoomIn()"
         >
           <Plus class="h-4 w-4" />
@@ -462,7 +337,7 @@ watch(() => store.isDrawAbrasionMode, updateDrawMode)
         <button
           type="button"
           title="Perkecil peta"
-          class="border-b border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+          class="flex h-9 w-9 items-center justify-center border-b border-[#DCE4EE] text-[#0B1F3A] transition hover:bg-[#F4F7FA]"
           @click="map?.zoomOut()"
         >
           <Minus class="h-4 w-4" />
@@ -470,7 +345,7 @@ watch(() => store.isDrawAbrasionMode, updateDrawMode)
         <button
           type="button"
           title="Pusatkan ke gampong aktif"
-          class="border-b border-slate-200 p-2 text-sky-700 hover:bg-sky-50"
+          class="flex h-9 w-9 items-center justify-center border-b border-[#DCE4EE] text-[#0E5A8A] transition hover:bg-[#F0F7FC]"
           @click="flyToActiveVillage"
         >
           <Compass class="h-4 w-4" />
@@ -478,7 +353,7 @@ watch(() => store.isDrawAbrasionMode, updateDrawMode)
         <button
           type="button"
           title="Lihat keseluruhan 5 gampong Kota Langsa"
-          class="p-2 text-slate-700 hover:bg-slate-100"
+          class="flex h-9 w-9 items-center justify-center text-slate-700 transition hover:bg-[#F4F7FA]"
           @click="resetToKotaLangsa"
         >
           <Globe class="h-4 w-4" />
@@ -488,151 +363,16 @@ watch(() => store.isDrawAbrasionMode, updateDrawMode)
       <button
         type="button"
         :class="[
-          'flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-extrabold shadow-md transition',
+          'flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold shadow-sm backdrop-blur-md transition',
           store.is3D
-            ? 'border-sky-600 bg-sky-600 text-white'
-            : 'border-slate-200 bg-white/95 text-slate-800 hover:bg-slate-100',
+            ? 'border-[#0B1F3A] bg-[#0B1F3A] text-white'
+            : 'border-[#DCE4EE] bg-white/95 text-[#0B1F3A] hover:bg-[#F4F7FA]',
         ]"
         @click="store.is3D = !store.is3D"
       >
         <Box class="h-3.5 w-3.5" />
         <span>{{ store.is3D ? '3D Aktif' : 'Mode 3D' }}</span>
       </button>
-
-      <button
-        v-if="canDrawAbrasion"
-        type="button"
-        title="Gambar kotak daerah abrasi"
-        :class="[
-          'flex items-center justify-center rounded-xl border p-2 shadow-md transition',
-          store.isDrawAbrasionMode
-            ? 'border-red-600 bg-red-600 text-white'
-            : 'border-slate-200 bg-white/95 text-red-700 hover:bg-red-50',
-        ]"
-        @click="store.isDrawAbrasionMode = !store.isDrawAbrasionMode"
-      >
-        <SquareDashedMousePointer class="h-4 w-4" />
-      </button>
-    </div>
-
-    <!-- Form Simpan Kotak Abrasi setelah drag -->
-    <div
-      v-if="pendingBox"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-    >
-      <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
-        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h3 class="text-sm font-extrabold text-slate-900">
-            Simpan Kotak Area Abrasi
-          </h3>
-          <button
-            type="button"
-            class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            @click="pendingBox = null"
-          >
-            <X class="h-4 w-4" />
-          </button>
-        </div>
-
-        <form class="mt-3 space-y-3 text-xs" @submit.prevent="saveAbrasionBox">
-          <div class="rounded-lg bg-red-50 px-3 py-2 font-mono text-[10px] text-red-800">
-            Batas Kotak: [{{ pendingBox.bounds[0][0] }}, {{ pendingBox.bounds[0][1] }}] → [{{
-              pendingBox.bounds[1][0]
-            }}, {{ pendingBox.bounds[1][1] }}]
-          </div>
-
-          <div>
-            <label class="mb-1 block font-bold text-slate-700">Nama Lokasi Abrasi *</label>
-            <input
-              v-model="pendingBox.nama"
-              type="text"
-              required
-              placeholder="Contoh: Area Abrasi Tepi Alur Sungai Pauh"
-              class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="mb-1 block font-bold text-slate-700">Gampong Terkait</label>
-              <select
-                v-model="pendingBox.gampongId"
-                class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:border-sky-500 focus:outline-none"
-              >
-                <option :value="null">— Lintas Wilayah —</option>
-                <option v-for="g in store.gampongs" :key="g.id" :value="g.id">
-                  {{ g.nama }}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label class="mb-1 block font-bold text-slate-700">Tingkat Abrasi</label>
-              <select
-                v-model="pendingBox.tingkatAbrasi"
-                class="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:border-sky-500 focus:outline-none"
-              >
-                <option value="Rendah">Rendah</option>
-                <option value="Sedang">Sedang</option>
-                <option value="Tinggi">Tinggi</option>
-                <option value="Sangat Tinggi">Sangat Tinggi</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="mb-1 block font-bold text-slate-700">Kedalaman Gerusan (cm)</label>
-              <input
-                v-model.number="pendingBox.kedalamanCm"
-                type="number"
-                step="0.5"
-                min="0"
-                placeholder="Opsional, mis. 110"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block font-bold text-slate-700">Periode Bulan</label>
-              <input
-                v-model="pendingBox.periodeBulan"
-                type="month"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label class="mb-1 block font-bold text-slate-700">Catatan Pengamatan</label>
-            <textarea
-              v-model="pendingBox.deskripsi"
-              rows="2"
-              placeholder="Uraian kondisi garis pantai atau tebing sungai..."
-              class="w-full rounded-lg border border-slate-300 p-2.5 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div v-if="boxError" class="rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700">
-            {{ boxError }}
-          </div>
-
-          <div class="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              class="rounded-xl bg-slate-100 px-4 py-2 font-bold text-slate-700 hover:bg-slate-200"
-              @click="pendingBox = null"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              :disabled="savingBox"
-              class="rounded-xl bg-red-600 px-4 py-2 font-bold text-white shadow hover:bg-red-700 disabled:opacity-50"
-            >
-              {{ savingBox ? 'Menyimpan...' : 'Simpan Kotak Abrasi' }}
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   </main>
 </template>
